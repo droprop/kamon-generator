@@ -5,7 +5,7 @@ import { renderKamon, type RenderOptions } from './render';
 import { kamonName, MOTIF_NAMES } from './name';
 import { exportPng } from './export';
 import { playCeremony, reducedMotion, type Ceremony } from './ceremony';
-import { playInkBurst, renderCrestMask, brushDurationMs, type InkHandle } from './ink';
+import { playInkBurst, renderCrestMask, brushDurationMs, bloomDurationMs, type InkHandle } from './ink';
 
 const INK = '#211c14';
 const PAPER = '#fbf8ee';
@@ -201,12 +201,15 @@ function draw(withCeremony: boolean): void {
       minimal: true, // 紋場内の主役は筆紋(WebGL)。旧・連撃は省く
     });
 
-    // 筆紋の拍子。所要時間は ink.ts と揃える
-    const brushTotalMs = brushDurationMs(n);
-    const brushStart = 150;
-    const climaxAt = brushStart + brushTotalMs + 150;
+    // 拍子。所要時間は ink.ts と揃える(拡散フェーズ + 筆フェーズ)
+    const totalMs = brushDurationMs(n);
+    const bloomMs = bloomDurationMs();
+    const startMs = 120; // 最初の一滴まで
+    const writeStartMs = startMs + bloomMs; // 筆フェーズ開始(拡散が引いた後)
+    const writeMs = totalMs - bloomMs; // 筆フェーズの長さ
+    const climaxAt = writeStartMs + writeMs; // 紋の書き上がり = 決めの時刻
 
-    // 紋を筆で書き上げる。マスク生成は非同期なので、古い世代の結果は捨てる
+    // 墨拡散 → 白く引く → 筆で紋を書く。マスク生成は非同期、古い世代は捨てる
     const maskSvg = renderKamon(plan, { ink: '#ffffff', paper: '#000000' });
     maskSvg.setAttribute('width', '360');
     maskSvg.setAttribute('height', '360');
@@ -215,17 +218,17 @@ function draw(withCeremony: boolean): void {
       ink = playInkBurst(inkCanvas, {
         seed,
         n,
-        delayMs: brushStart,
-        durationMs: brushTotalMs + 450,
+        delayMs: startMs,
+        durationMs: totalMs + 400,
         crest: mask,
       });
     });
 
-    // 紋(SVG)は筆書きの間は伏せ、書き上がりに合わせて立ち上げる(WebGL→SVGのクロスフェード)
+    // 紋(SVG)は筆書きの終盤に重ねて立ち上げ、書き上がりで完成(WebGL→SVGのクロスフェード)
     reveals.push(
       svg.animate(
-        [{ opacity: 0 }, { opacity: 0, offset: 0.85 }, { opacity: 1 }],
-        { delay: brushStart, duration: brushTotalMs + 250, easing: 'ease-out', fill: 'backwards' },
+        [{ opacity: 0 }, { opacity: 0, offset: 0.72 }, { opacity: 1 }],
+        { delay: writeStartMs, duration: writeMs + 200, easing: 'ease-out', fill: 'backwards' },
       ),
     );
 
