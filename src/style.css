@@ -327,6 +327,17 @@ button {
   height: auto;
 }
 
+/* 落墨: 紋の上で墨が和紙へにじむ WebGL レイヤー。乾くと消え、下の紋が残る */
+.ink-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 2;
+}
+
 /* 完成の瞬間に一度だけ灯る朱の気配 */
 .bloom {
   position: absolute;

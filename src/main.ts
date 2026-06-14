@@ -5,7 +5,7 @@ import { renderKamon, type RenderOptions } from './render';
 import { kamonName, MOTIF_NAMES } from './name';
 import { exportPng } from './export';
 import { playCeremony, reducedMotion, type Ceremony } from './ceremony';
-import { mulberry32 } from './rng';
+import { playInkBurst, renderCrestMask, brushDurationMs, type InkHandle } from './ink';
 
 const INK = '#211c14';
 const PAPER = '#fbf8ee';
@@ -15,12 +15,11 @@ const input = document.getElementById('name-input') as HTMLInputElement;
 const result = document.getElementById('result') as HTMLElement;
 const frame = document.getElementById('kamon-frame') as HTMLElement;
 const container = document.getElementById('kamon-container') as HTMLElement;
+const inkCanvas = document.getElementById('ink-canvas') as HTMLCanvasElement;
 const bloom = document.getElementById('bloom') as HTMLElement;
 const shockEl = document.getElementById('shockwave') as HTMLElement;
-const linesEl = document.getElementById('burst-lines') as unknown as SVGSVGElement;
 const splashEl = document.getElementById('splash-layer') as unknown as SVGSVGElement;
 const elementEl = document.getElementById('element-layer') as unknown as SVGSVGElement;
-const shineEl = document.getElementById('shine') as HTMLElement;
 const incantEl = document.getElementById('incant') as HTMLElement;
 const ownerEl = document.getElementById('kamon-owner') as HTMLElement;
 const nameEl = document.getElementById('kamon-name') as HTMLElement;
@@ -40,7 +39,9 @@ interface State {
 
 let state: State | null = null;
 let ceremony: Ceremony | null = null;
+let ink: InkHandle | null = null;
 let reveals: Animation[] = [];
+let drawSeq = 0; // draw 世代。非同期で用意した筆紋が古い生成に紛れ込むのを防ぐ
 let revealed = false; // result セクションを一度でも表示したか
 
 const KANJI_NUM: Record<number, string> = {
@@ -51,28 +52,6 @@ const KANJI_NUM: Record<number, string> = {
 function colors(inverted: boolean): RenderOptions {
   return inverted ? { ink: PAPER, paper: INK } : { ink: INK, paper: PAPER };
 }
-
-/* 集中線を一度だけ組み立てる(配置は固定シードで決定論的に) */
-(function buildBurstLines(): void {
-  const NS = 'http://www.w3.org/2000/svg';
-  const rng = mulberry32(7);
-  const COUNT = 16;
-  for (let i = 0; i < COUNT; i++) {
-    const a = (Math.PI * 2 * i) / COUNT + (rng() - 0.5) * 0.32;
-    const r1 = 71 + rng() * 4;
-    const r2 = r1 + 9 + rng() * 17;
-    const line = document.createElementNS(NS, 'line');
-    line.setAttribute('x1', (100 + r1 * Math.sin(a)).toFixed(1));
-    line.setAttribute('y1', (100 - r1 * Math.cos(a)).toFixed(1));
-    line.setAttribute('x2', (100 + r2 * Math.sin(a)).toFixed(1));
-    line.setAttribute('y2', (100 - r2 * Math.cos(a)).toFixed(1));
-    line.setAttribute('stroke', 'currentColor');
-    line.setAttribute('stroke-width', (1.1 + rng() * 1.7).toFixed(2));
-    line.setAttribute('stroke-linecap', 'round');
-    line.setAttribute('opacity', (0.45 + rng() * 0.45).toFixed(2));
-    linesEl.appendChild(line);
-  }
-})();
 
 /** 銘・落款・紋籍の各テキストを用意する(銘は一文字ずつ span に分割) */
 function setTexts(): void {
@@ -147,31 +126,9 @@ function reveal(burst: number, at: number): void {
     ),
   );
   reveals.push(
-    linesEl.animate(
-      [
-        { opacity: 0, transform: 'scale(0.62)' },
-        { opacity: 0.95, transform: 'scale(0.92)', offset: 0.18 },
-        { opacity: 0, transform: 'scale(1.12)' },
-      ],
-      { delay: Math.max(0, at - 130), duration: 420, easing: 'cubic-bezier(0.1, 0.7, 0.2, 1)' },
-    ),
-  );
-  reveals.push(
     bloom.animate(
       [{ opacity: 0 }, { opacity: 0.85, offset: 0.22 }, { opacity: 0 }],
       { delay: Math.max(0, at - 120), duration: 1000, easing: 'ease-out' },
-    ),
-  );
-
-  // ズバンの締め: 十字斬(ceremony側)に続き、刃金の光が紋の表面を走り抜ける
-  reveals.push(
-    shineEl.animate(
-      [
-        { opacity: 0, transform: 'translateX(-130%)' },
-        { opacity: 1, offset: 0.25 },
-        { opacity: 0, transform: 'translateX(130%)' },
-      ],
-      { delay: at + 300, duration: 480, easing: 'cubic-bezier(0.3, 0, 0.2, 1)' },
     ),
   );
 
@@ -208,6 +165,8 @@ function draw(withCeremony: boolean): void {
   if (!state) return;
   ceremony?.cancel();
   ceremony = null;
+  ink?.cancel();
+  ink = null;
   for (const a of reveals) a.cancel();
   reveals = [];
 
@@ -230,14 +189,47 @@ function draw(withCeremony: boolean): void {
   }
 
   if (withCeremony && !reducedMotion()) {
+    const seq = ++drawSeq;
+    const { seed, n } = state.params;
+
     ceremony = playCeremony(svg, plan, {
       inverted: state.inverted,
-      seed: state.params.seed,
+      seed,
       splash: splashEl,
       element: elementEl,
       motif: state.params.motif,
+      minimal: true, // 紋場内の主役は筆紋(WebGL)。旧・連撃は省く
     });
-    reveal(ceremony.burstAt, ceremony.climaxAt);
+
+    // 筆紋の拍子。所要時間は ink.ts と揃える
+    const brushTotalMs = brushDurationMs(n);
+    const brushStart = 150;
+    const climaxAt = brushStart + brushTotalMs + 150;
+
+    // 紋を筆で書き上げる。マスク生成は非同期なので、古い世代の結果は捨てる
+    const maskSvg = renderKamon(plan, { ink: '#ffffff', paper: '#000000' });
+    maskSvg.setAttribute('width', '360');
+    maskSvg.setAttribute('height', '360');
+    renderCrestMask(new XMLSerializer().serializeToString(maskSvg)).then((mask) => {
+      if (seq !== drawSeq) return;
+      ink = playInkBurst(inkCanvas, {
+        seed,
+        n,
+        delayMs: brushStart,
+        durationMs: brushTotalMs + 450,
+        crest: mask,
+      });
+    });
+
+    // 紋(SVG)は筆書きの間は伏せ、書き上がりに合わせて立ち上げる(WebGL→SVGのクロスフェード)
+    reveals.push(
+      svg.animate(
+        [{ opacity: 0 }, { opacity: 0, offset: 0.85 }, { opacity: 1 }],
+        { delay: brushStart, duration: brushTotalMs + 250, easing: 'ease-out', fill: 'backwards' },
+      ),
+    );
+
+    reveal(ceremony.burstAt, climaxAt);
   }
 }
 
@@ -322,8 +314,54 @@ function renderGallery(): void {
   document.body.appendChild(grid);
 }
 
+/* デバッグ: ?debug=ink&n=名前&t=秒 で筆紋を任意時刻で凍結表示(シェーダ調整用) */
+async function freezeInk(): Promise<void> {
+  const q = new URLSearchParams(location.search);
+  const name = normalizeName(q.get('n') ?? '宮本武蔵');
+  const params = generateKamon(name);
+  state = { name, params, monName: kamonName(params), inverted: false };
+  const plan = buildPlan(params);
+  container.replaceChildren(renderKamon(plan, colors(false)));
+  setTexts();
+  result.hidden = false;
+  document.querySelector('.stage')?.scrollIntoView({ block: 'center' });
+
+  const maskSvg = renderKamon(plan, { ink: '#ffffff', paper: '#000000' });
+  maskSvg.setAttribute('width', '360');
+  maskSvg.setAttribute('height', '360');
+  const mask = await renderCrestMask(new XMLSerializer().serializeToString(maskSvg));
+
+  const freeze = (t: number): void => {
+    ink?.cancel();
+    ink = playInkBurst(inkCanvas, {
+      seed: params.seed, n: params.n, delayMs: 0, durationMs: 2000, crest: mask, freezeAt: t,
+    });
+  };
+  freeze(Number(q.get('t') ?? '0.5'));
+
+  // リロードせず t を変えて確認・キャプチャするためのフック(調整用)。
+  // 筆書き中の見え方を確かめるため、合成は和紙 + 筆紋レイヤーのみ(完成SVGは敷かない)。
+  interface InkDebug { freeze: (t: number) => void; cap: () => string }
+  (window as unknown as { ink: InkDebug }).ink = {
+    freeze,
+    cap: (): string => {
+      const side = 480;
+      const out = document.createElement('canvas');
+      out.width = side;
+      out.height = side;
+      const ctx = out.getContext('2d')!;
+      ctx.fillStyle = PAPER;
+      ctx.fillRect(0, 0, side, side);
+      ctx.drawImage(inkCanvas, 0, 0, side, side);
+      return out.toDataURL('image/png').split(',')[1];
+    },
+  };
+}
+
 const query = new URLSearchParams(location.search);
-if (query.get('debug') === 'gallery') {
+if (query.get('debug') === 'ink') {
+  freezeInk();
+} else if (query.get('debug') === 'gallery') {
   renderGallery();
 } else {
   const initial = query.get('n');

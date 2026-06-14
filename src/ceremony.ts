@@ -61,8 +61,15 @@ export function playCeremony(
     element?: SVGSVGElement;
     /** 属性の決定に使う意匠 */
     motif?: Motif;
+    /**
+     * 斬墨(WebGL)が紋場内の主役を担うとき true。
+     * 紋場内の旧・連撃演出(落墨の溜め・筆条・乱れ斬り・外環の一閃)は全て省き、
+     * 紋場の外で起きる飛墨・八百万・飛沫だけを添える。紋の出現は墨の乾きが受け持つ。
+     */
+    minimal?: boolean;
   },
 ): Ceremony {
+  const minimal = opts.minimal ?? false;
   const anims: Animation[] = [];
   const temps: Element[] = [];
   const wrappers: SVGGElement[] = [];
@@ -102,84 +109,88 @@ export function playCeremony(
 
   /* ---------- 序、落墨 ---------- */
 
-  const pool = temp('circle', { cx: String(C), cy: String(C), r: '11', fill: ink });
-  pool.style.transformOrigin = origin;
-  anims.push(
-    pool.animate(
-      [
-        { opacity: 1, transform: 'translateY(-30px) scale(0.22)', easing: 'cubic-bezier(0.55, 0, 1, 1)' },
-        { opacity: 1, transform: 'translateY(0) scale(0.55)', offset: 0.18 }, // 着滴
-        { opacity: 1, transform: 'scale(1.2, 0.78)', offset: 0.3 }, // 潰れ
-        { opacity: 1, transform: 'scale(0.9, 1.08)', offset: 0.44 },
-        { opacity: 1, transform: 'scale(1.42)', offset: 0.82, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' }, // 溜め
-        { opacity: 1, transform: 'scale(1.48)' },
-      ],
-      { duration: T_BURST, fill: 'both' },
-    ),
-  );
-  // 破裂の瞬間、鋭く縮んで消える
-  anims.push(
-    pool.animate(
-      [
-        { opacity: 1, transform: 'scale(1.48)' },
-        { opacity: 0, transform: 'scale(0.15)' },
-      ],
-      { delay: T_BURST, duration: 150, easing: 'cubic-bezier(0.6, 0, 0.8, 1)', fill: 'forwards' },
-    ),
-  );
-
-  // 着滴の跳ね墨
+  // rng は飛墨・八百万・飛沫でも使うため、演出の有無に関わらず先に用意する
   const rng = mulberry32(opts.seed ^ 0x9e3779b9);
-  for (let i = 0; i < 9; i++) {
-    const a = rng() * Math.PI * 2;
-    const d = 16 + rng() * 24;
-    const drop = temp('circle', {
-      cx: String(C), cy: String(C), r: (0.9 + rng() * 1.3).toFixed(2), fill: ink,
-    });
+
+  if (!minimal) {
+    const pool = temp('circle', { cx: String(C), cy: String(C), r: '11', fill: ink });
+    pool.style.transformOrigin = origin;
     anims.push(
-      drop.animate(
+      pool.animate(
         [
-          { opacity: 0.9, transform: 'translate(0, 0) scale(0.6)' },
-          { opacity: 0, transform: `translate(${(Math.sin(a) * d).toFixed(1)}px, ${(-Math.cos(a) * d).toFixed(1)}px) scale(0.2)` },
+          { opacity: 1, transform: 'translateY(-30px) scale(0.22)', easing: 'cubic-bezier(0.55, 0, 1, 1)' },
+          { opacity: 1, transform: 'translateY(0) scale(0.55)', offset: 0.18 }, // 着滴
+          { opacity: 1, transform: 'scale(1.2, 0.78)', offset: 0.3 }, // 潰れ
+          { opacity: 1, transform: 'scale(0.9, 1.08)', offset: 0.44 },
+          { opacity: 1, transform: 'scale(1.42)', offset: 0.82, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' }, // 溜め
+          { opacity: 1, transform: 'scale(1.48)' },
         ],
-        { delay: 130 + i * 12, duration: 330, easing: 'cubic-bezier(0.1, 0.6, 0.4, 1)', fill: 'forwards' },
+        { duration: T_BURST, fill: 'both' },
       ),
     );
-  }
-
-  /* ---------- 破、爆ぜ ---------- */
-
-  // n本の筆勢が外へ走る(あなたの名前が決めた対称数)
-  for (let k = 0; k < plan.n; k++) {
-    const a = (2 * Math.PI * k) / plan.n;
-    const [r0, r1] = [12, 86];
-    const line = temp('line', {
-      x1: (C + r0 * Math.sin(a)).toFixed(2),
-      y1: (C - r0 * Math.cos(a)).toFixed(2),
-      x2: (C + r1 * Math.sin(a)).toFixed(2),
-      y2: (C - r1 * Math.cos(a)).toFixed(2),
-      stroke: ink,
-      'stroke-width': '1.3',
-      'stroke-linecap': 'round',
-      'stroke-dasharray': String(r1 - r0),
-      'stroke-dashoffset': String(r1 - r0),
-    });
-    line.removeAttribute('opacity'); // dashoffset=全長で既に不可視
-    const at = T_BURST + k * 12;
+    // 破裂の瞬間、鋭く縮んで消える
     anims.push(
-      line.animate(
+      pool.animate(
         [
-          { strokeDashoffset: String(r1 - r0), opacity: 0.5 },
-          { strokeDashoffset: '0', opacity: 0.5 },
+          { opacity: 1, transform: 'scale(1.48)' },
+          { opacity: 0, transform: 'scale(0.15)' },
         ],
-        { delay: at, duration: 170, easing: SWEEP, fill: 'both' },
+        { delay: T_BURST, duration: 150, easing: 'cubic-bezier(0.6, 0, 0.8, 1)', fill: 'forwards' },
       ),
     );
-    anims.push(
-      line.animate([{ opacity: 0.5 }, { opacity: 0 }], {
-        delay: at + 200, duration: 240, easing: 'ease-out', fill: 'forwards',
-      }),
-    );
+
+    // 着滴の跳ね墨
+    for (let i = 0; i < 9; i++) {
+      const a = rng() * Math.PI * 2;
+      const d = 16 + rng() * 24;
+      const drop = temp('circle', {
+        cx: String(C), cy: String(C), r: (0.9 + rng() * 1.3).toFixed(2), fill: ink,
+      });
+      anims.push(
+        drop.animate(
+          [
+            { opacity: 0.9, transform: 'translate(0, 0) scale(0.6)' },
+            { opacity: 0, transform: `translate(${(Math.sin(a) * d).toFixed(1)}px, ${(-Math.cos(a) * d).toFixed(1)}px) scale(0.2)` },
+          ],
+          { delay: 130 + i * 12, duration: 330, easing: 'cubic-bezier(0.1, 0.6, 0.4, 1)', fill: 'forwards' },
+        ),
+      );
+    }
+
+    /* ---------- 破、爆ぜ ---------- */
+
+    // n本の筆勢が外へ走る(あなたの名前が決めた対称数)
+    for (let k = 0; k < plan.n; k++) {
+      const a = (2 * Math.PI * k) / plan.n;
+      const [r0, r1] = [12, 86];
+      const line = temp('line', {
+        x1: (C + r0 * Math.sin(a)).toFixed(2),
+        y1: (C - r0 * Math.cos(a)).toFixed(2),
+        x2: (C + r1 * Math.sin(a)).toFixed(2),
+        y2: (C - r1 * Math.cos(a)).toFixed(2),
+        stroke: ink,
+        'stroke-width': '1.3',
+        'stroke-linecap': 'round',
+        'stroke-dasharray': String(r1 - r0),
+        'stroke-dashoffset': String(r1 - r0),
+      });
+      line.removeAttribute('opacity'); // dashoffset=全長で既に不可視
+      const at = T_BURST + k * 12;
+      anims.push(
+        line.animate(
+          [
+            { strokeDashoffset: String(r1 - r0), opacity: 0.5 },
+            { strokeDashoffset: '0', opacity: 0.5 },
+          ],
+          { delay: at, duration: 170, easing: SWEEP, fill: 'both' },
+        ),
+      );
+      anims.push(
+        line.animate([{ opacity: 0.5 }, { opacity: 0 }], {
+          delay: at + 200, duration: 240, easing: 'ease-out', fill: 'forwards',
+        }),
+      );
+    }
   }
 
   // 乱れ斬り: 斬撃が走るたび、紋のコピーがまとまって斬り出される
@@ -189,52 +200,55 @@ export function playCeremony(
   const flingAt = (i: number): number =>
     tSlash(Math.floor(i / perBatch)) + 70 + (i % perBatch) * 40;
   const tRing = tSlash(slashCount - 1) + 320; // 外環の一閃
-  const climax = tRing + 380;
-  groups.forEach((group, i) => {
-    const at = flingAt(i);
+  const climax = minimal ? T_BURST + 1180 : tRing + 380;
 
-    // 残像(筆の勢い)— コピー本体の回転属性を保つため、無属性ラッパー側を動かす
-    const ghostWrap = document.createElementNS(NS, 'g');
-    ghostWrap.setAttribute('opacity', '0');
-    ghostWrap.style.transformOrigin = origin;
-    ghostWrap.appendChild(group.cloneNode(true));
-    svg.appendChild(ghostWrap);
-    temps.push(ghostWrap);
+  if (!minimal) {
+    groups.forEach((group, i) => {
+      const at = flingAt(i);
+
+      // 残像(筆の勢い)— コピー本体の回転属性を保つため、無属性ラッパー側を動かす
+      const ghostWrap = document.createElementNS(NS, 'g');
+      ghostWrap.setAttribute('opacity', '0');
+      ghostWrap.style.transformOrigin = origin;
+      ghostWrap.appendChild(group.cloneNode(true));
+      svg.appendChild(ghostWrap);
+      temps.push(ghostWrap);
+      anims.push(
+        ghostWrap.animate(
+          [
+            { opacity: 0.35, transform: 'rotate(-62deg) scale(0.72)' },
+            { opacity: 0, transform: 'rotate(-8deg) scale(1)' },
+          ],
+          { delay: at, duration: 280, easing: SNAP, fill: 'forwards' },
+        ),
+      );
+
+      // 本体
+      anims.push(
+        wrap(group).animate(
+          [
+            { opacity: 0, transform: 'rotate(-40deg) scale(0.4)' },
+            { opacity: 1, transform: 'rotate(5deg) scale(1.09)', offset: 0.6 },
+            { opacity: 1, transform: 'rotate(0deg) scale(1)' },
+          ],
+          { delay: at, duration: 300, easing: SNAP, fill: 'backwards' },
+        ),
+      );
+    });
+
+    // 紋全体が回り込みながら据わる(勢いの余韻)
+    svg.style.transformOrigin = '50% 50%';
     anims.push(
-      ghostWrap.animate(
-        [
-          { opacity: 0.35, transform: 'rotate(-62deg) scale(0.72)' },
-          { opacity: 0, transform: 'rotate(-8deg) scale(1)' },
-        ],
-        { delay: at, duration: 280, easing: SNAP, fill: 'forwards' },
+      svg.animate(
+        [{ transform: 'rotate(-4deg)' }, { transform: 'rotate(0deg)' }],
+        { delay: T_BURST, duration: 900, easing: 'cubic-bezier(0.16, 0.8, 0.25, 1)' },
       ),
     );
-
-    // 本体
-    anims.push(
-      wrap(group).animate(
-        [
-          { opacity: 0, transform: 'rotate(-40deg) scale(0.4)' },
-          { opacity: 1, transform: 'rotate(5deg) scale(1.09)', offset: 0.6 },
-          { opacity: 1, transform: 'rotate(0deg) scale(1)' },
-        ],
-        { delay: at, duration: 300, easing: SNAP, fill: 'backwards' },
-      ),
-    );
-  });
-
-  // 紋全体が回り込みながら据わる(勢いの余韻)
-  svg.style.transformOrigin = '50% 50%';
-  anims.push(
-    svg.animate(
-      [{ transform: 'rotate(-4deg)' }, { transform: 'rotate(0deg)' }],
-      { delay: T_BURST, duration: 900, easing: 'cubic-bezier(0.16, 0.8, 0.25, 1)' },
-    ),
-  );
+  }
 
   /* ---------- 急、決め ---------- */
 
-  statics.forEach((el, i) => {
+  if (!minimal) statics.forEach((el, i) => {
     const at = tRing + i * 130;
     const isSweep = el instanceof SVGCircleElement && el.getAttribute('fill') === 'none';
     if (isSweep) {
@@ -367,16 +381,18 @@ export function playCeremony(
       const a = rng() * Math.PI * 2;
       fling(a, 12 + rng() * 22, 1.2 + rng() * 2.2, T_BURST + rng() * 60, 480 + rng() * 160, rng() < 0.3);
     }
-    // 乱れ斬り: 斬撃が紋場を走り抜けるたび、紋が斬り出される
-    const SLASH_DEGS = [-28, 207, -152, 23];
-    for (let b = 0; b < slashCount; b++) {
-      streak(SLASH_DEGS[b % 4] + (rng() - 0.5) * 14, (rng() - 0.5) * 26, 2.6 + rng() * 1.4, tSlash(b));
+    if (!minimal) {
+      // 乱れ斬り: 斬撃が紋場を走り抜けるたび、紋が斬り出される
+      const SLASH_DEGS = [-28, 207, -152, 23];
+      for (let b = 0; b < slashCount; b++) {
+        streak(SLASH_DEGS[b % 4] + (rng() - 0.5) * 14, (rng() - 0.5) * 26, 2.6 + rng() * 1.4, tSlash(b));
+      }
+      // 書き上げの墨はね: コピーが斬り出されるたび、その方角へ筆から墨が飛ぶ
+      groups.forEach((_, i) => {
+        const a = (2 * Math.PI * i) / plan.n + (rng() - 0.5) * 0.5;
+        fling(a, 10 + rng() * 14, 0.9 + rng() * 1.6, flingAt(i) + 150, 430, false);
+      });
     }
-    // 書き上げの墨はね: コピーが斬り出されるたび、その方角へ筆から墨が飛ぶ
-    groups.forEach((_, i) => {
-      const a = (2 * Math.PI * i) / plan.n + (rng() - 0.5) * 0.5;
-      fling(a, 10 + rng() * 14, 0.9 + rng() * 1.6, flingAt(i) + 150, 430, false);
-    });
     // どかっ: 完成の瞬間、ひと回り大きく墨がジャバっと散る
     for (let i = 0; i < 14; i++) {
       const a = rng() * Math.PI * 2;
