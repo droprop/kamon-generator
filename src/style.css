@@ -34,6 +34,9 @@
  */
 html {
   min-height: 100%;
+  /* 環境光や飛墨レイヤーが画面外へ張り出しても横スクロールさせない
+     (body だけの overflow-x:hidden では html がスクロールしてしまう) */
+  overflow-x: hidden;
   background:
     radial-gradient(120% 90% at 50% -10%, var(--ji-high) 0%, var(--ji) 52%, var(--ji-deep) 100%)
     var(--ji);
@@ -85,6 +88,7 @@ body::before {
   display: grid;
   place-items: center;
   pointer-events: none;
+  overflow: hidden; /* 165vmin のコンパスを画面内にクリップ(横スクロール防止) */
   z-index: 0;
 }
 
@@ -466,6 +470,21 @@ button {
     0 3px 10px rgba(92, 72, 38, 0.35);
 }
 
+/* 納刀の一閃: 銘の柱を縦に走る墨条(両端が細る斬撃形)。既定=PC縦 */
+.mei-cut {
+  position: absolute;
+  top: -8%;
+  left: 50%;
+  width: 6px;
+  height: 116%;
+  transform: translateX(-50%) scaleY(0);
+  transform-origin: center top;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 200' preserveAspectRatio='none'%3E%3Cpath d='M3 0 Q0 100 3 200 Q6 100 3 0 Z' fill='%23211c14'/%3E%3C/svg%3E")
+    center / 100% 100% no-repeat;
+  opacity: 0;
+  pointer-events: none;
+}
+
 #kamon-owner {
   font-size: 0.88rem;
   color: var(--dim);
@@ -482,7 +501,10 @@ button {
 
 @media (max-width: 600px) {
   .registry {
-    position: static;
+    /* 一閃の位置基準にしつつ、PC用の left:100%/top:6% は解除(でないと右へずれる) */
+    position: relative;
+    left: auto;
+    top: auto;
     margin: 1.5rem 0 0;
     flex-direction: row;
     justify-content: center;
@@ -493,6 +515,17 @@ button {
     writing-mode: horizontal-tb;
     font-size: 1.3rem;
     letter-spacing: 0.26em;
+  }
+
+  /* スマホは銘を横一文字に斬る */
+  .mei-cut {
+    top: 50%;
+    left: -6%;
+    width: 112%;
+    height: 6px;
+    transform: translateY(-50%) scaleX(0);
+    transform-origin: left center;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 6' preserveAspectRatio='none'%3E%3Cpath d='M0 3 Q100 0 200 3 Q100 6 0 3 Z' fill='%23211c14'/%3E%3C/svg%3E");
   }
 
   #kamon-owner {

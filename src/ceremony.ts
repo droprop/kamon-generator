@@ -62,11 +62,15 @@ export function playCeremony(
     /** 属性の決定に使う意匠 */
     motif?: Motif;
     /**
-     * 斬墨(WebGL)が紋場内の主役を担うとき true。
+     * 墨演出(WebGL)が紋場内の主役を担うとき true。
      * 紋場内の旧・連撃演出(落墨の溜め・筆条・乱れ斬り・外環の一閃)は全て省き、
-     * 紋場の外で起きる飛墨・八百万・飛沫だけを添える。紋の出現は墨の乾きが受け持つ。
+     * 紋場の外で起きる飛墨・八百万・飛沫だけを添える。紋の出現は墨/筆が受け持つ。
      */
     minimal?: boolean;
+    /** 飛墨が弾ける時刻(ms)。省略時は内部の T_BURST */
+    burstAt?: number;
+    /** 決め(完成)の時刻(ms)。省略時は内部の climax。飛墨・八百万の同期に使う */
+    climaxAt?: number;
   },
 ): Ceremony {
   const minimal = opts.minimal ?? false;
@@ -201,6 +205,10 @@ export function playCeremony(
     tSlash(Math.floor(i / perBatch)) + 70 + (i % perBatch) * 40;
   const tRing = tSlash(slashCount - 1) + 320; // 外環の一閃
   const climax = minimal ? T_BURST + 1180 : tRing + 380;
+
+  // 飛墨・八百万を同期させる拍子。外から実フェーズ時刻が渡れば優先する
+  const bAt = opts.burstAt ?? T_BURST;
+  const cAt = opts.climaxAt ?? climax;
 
   if (!minimal) {
     groups.forEach((group, i) => {
@@ -376,10 +384,10 @@ export function playCeremony(
       }
     };
 
-    // ジャバっ: 爆ぜの瞬間、墨が縁を越えて弾け飛ぶ
+    // ジャバっ: 筆が走り出す瞬間、墨が縁を越えて弾け飛ぶ
     for (let i = 0; i < 8; i++) {
       const a = rng() * Math.PI * 2;
-      fling(a, 12 + rng() * 22, 1.2 + rng() * 2.2, T_BURST + rng() * 60, 480 + rng() * 160, rng() < 0.3);
+      fling(a, 12 + rng() * 22, 1.2 + rng() * 2.2, bAt + rng() * 60, 480 + rng() * 160, rng() < 0.3);
     }
     if (!minimal) {
       // 乱れ斬り: 斬撃が紋場を走り抜けるたび、紋が斬り出される
@@ -393,19 +401,10 @@ export function playCeremony(
         fling(a, 10 + rng() * 14, 0.9 + rng() * 1.6, flingAt(i) + 150, 430, false);
       });
     }
-    // どかっ: 完成の瞬間、ひと回り大きく墨がジャバっと散る
+    // どかっ: 決め(書き上がり)の瞬間、ひと回り大きく墨がジャバっと散る
     for (let i = 0; i < 14; i++) {
       const a = rng() * Math.PI * 2;
-      fling(a, 16 + rng() * 26, 1.3 + rng() * 2.8, climax - 90 + i * 8, 560 + rng() * 200, rng() < 0.4);
-    }
-    // 納刀の一閃: 銘のカットイン(main.ts側)に合わせ、縦一文字が銘の柱を斬り抜ける
-    streak(90, -74, 3.2, climax + 560);
-    for (let i = 0; i < 3; i++) {
-      dropAt(
-        174 + (rng() - 0.5) * 6, 60 + rng() * 60,
-        (rng() - 0.5) * 16, 6 + rng() * 10,
-        0.8 + rng() * 1.2, climax + 640 + rng() * 80, 420, false,
-      );
+      fling(a, 16 + rng() * 26, 1.3 + rng() * 2.8, cAt - 90 + i * 8, 560 + rng() * 200, rng() < 0.4);
     }
   }
 
@@ -414,8 +413,8 @@ export function playCeremony(
   if (opts.element && opts.motif) {
     const layer = opts.element;
     const W = 200;
-    const ambiEnd = climax + 500;
-    const span = ambiEnd - T_BURST;
+    const ambiEnd = cAt + 500;
+    const span = ambiEnd - bAt;
 
     const fallKind =
       opts.motif === 'petal' ? 'petal'
@@ -453,7 +452,7 @@ export function playCeremony(
               { opacity: 0.9, transform: `translate(${sway.toFixed(1)}px, ${(fall * 0.55).toFixed(1)}px) rotate(${r0 + 160}deg)`, offset: 0.55 },
               { opacity: 0, transform: `translate(${(sway * 0.3).toFixed(1)}px, ${fall.toFixed(1)}px) rotate(${r0 + 300}deg)` },
             ],
-            { delay: T_BURST + rng() * span, duration: 1700 + rng() * 1100, easing: 'cubic-bezier(0.4, 0.1, 0.6, 0.9)', fill: 'forwards' },
+            { delay: bAt + rng() * span, duration: 1700 + rng() * 1100, easing: 'cubic-bezier(0.4, 0.1, 0.6, 0.9)', fill: 'forwards' },
           ),
         );
       }
@@ -478,7 +477,7 @@ export function playCeremony(
               { opacity: 0.95, transform: 'scale(1) rotate(45deg)', offset: 0.4 },
               { opacity: 0, transform: 'scale(0.2) rotate(90deg)' },
             ],
-            { delay: T_BURST + rng() * span, duration: 700 + rng() * 500, easing: 'ease-in-out', fill: 'forwards' },
+            { delay: bAt + rng() * span, duration: 700 + rng() * 500, easing: 'ease-in-out', fill: 'forwards' },
           ),
         );
       }
@@ -503,7 +502,7 @@ export function playCeremony(
               { opacity: 0.9, offset: 0.25 },
               { opacity: 0, transform: `translateX(${(W - x0 + 60).toFixed(0)}px)` },
             ],
-            { delay: T_BURST + rng() * Math.max(1, span - 700), duration: 750 + rng() * 450, easing: 'cubic-bezier(0.3, 0, 0.4, 1)', fill: 'forwards' },
+            { delay: bAt + rng() * Math.max(1, span - 700), duration: 750 + rng() * 450, easing: 'cubic-bezier(0.3, 0, 0.4, 1)', fill: 'forwards' },
           ),
         );
       }
@@ -550,9 +549,10 @@ export function playCeremony(
           ),
         );
       };
-      bolt(60 + rng() * 20, Math.max(0, T_BURST - 80), true);
-      bolt(120 + rng() * 20, climax - 130, true);
-      bolt(85 + rng() * 30, climax - 60, false);
+      // 雷は決め(書き上がり)に落とす。1本だけ筆の途中、2本を決め際に
+      bolt(60 + rng() * 20, Math.max(0, cAt - 420), true);
+      bolt(120 + rng() * 20, cAt - 130, true);
+      bolt(85 + rng() * 30, cAt - 50, false);
     }
   }
 
@@ -581,7 +581,7 @@ export function playCeremony(
           { opacity: 0.75, transform: `${rot} scale(1)`, offset: 0.32 },
           { opacity: 0, transform: `${rot} scale(1)` },
         ],
-        { delay: climax - 80 + i * 12, duration: 1000, easing: 'ease-out', fill: 'forwards' },
+        { delay: cAt - 80 + i * 12, duration: 1000, easing: 'ease-out', fill: 'forwards' },
       ),
     );
   }

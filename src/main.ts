@@ -24,6 +24,7 @@ const incantEl = document.getElementById('incant') as HTMLElement;
 const ownerEl = document.getElementById('kamon-owner') as HTMLElement;
 const nameEl = document.getElementById('kamon-name') as HTMLElement;
 const sealEl = document.getElementById('kamon-seal') as HTMLElement;
+const meiCutEl = document.getElementById('mei-cut') as HTMLElement;
 const metaEl = document.getElementById('kamon-meta') as HTMLElement;
 const actionsEl = document.querySelector('.actions') as HTMLElement;
 const saveBtn = document.getElementById('save-btn') as HTMLButtonElement;
@@ -132,21 +133,39 @@ function reveal(burst: number, at: number): void {
     ),
   );
 
-  // 銘のカットイン: 納刀の一閃(ceremony側)とともに、銘の柱が刃のように斬り込む
-  show(ownerEl, at + 40);
+  // 納刀の一閃: 銘の柱(PC=縦 / スマホ=横)を刃のように走り抜ける
+  {
+    const mobile = window.matchMedia('(max-width: 600px)').matches;
+    const base = mobile ? 'translateY(-50%)' : 'translateX(-50%)';
+    const axis = mobile ? 'scaleX' : 'scaleY';
+    reveals.push(
+      meiCutEl.animate(
+        [
+          { opacity: 0, transform: `${base} ${axis}(0)` },
+          { opacity: 1, transform: `${base} ${axis}(1)`, offset: 0.4 },
+          { opacity: 1, transform: `${base} ${axis}(1)`, offset: 0.7 },
+          { opacity: 0, transform: `${base} ${axis}(1)` },
+        ],
+        { delay: at + 180, duration: 460, easing: 'cubic-bezier(0.25, 0.85, 0.2, 1)', fill: 'backwards' },
+      ),
+    );
+  }
+
+  // 銘のカットイン: 一閃に続けて、銘が立ち上がる
+  show(ownerEl, at + 60);
   reveals.push(
     nameEl.animate(
       [
-        { opacity: 0, transform: 'translateY(-72px) skewY(6deg) scale(1.12)' },
-        { opacity: 1, transform: 'translateY(5px) skewY(-2deg) scale(1)', offset: 0.6 },
+        { opacity: 0, transform: 'translateY(-40px) skewY(4deg) scale(1.08)' },
+        { opacity: 1, transform: 'translateY(3px) skewY(-1deg) scale(1)', offset: 0.6 },
         { opacity: 1, transform: 'translateY(0) skewY(0deg) scale(1)' },
       ],
-      { delay: at + 600, duration: 320, easing: 'cubic-bezier(0.2, 0.9, 0.25, 1)', fill: 'backwards' },
+      { delay: at + 260, duration: 300, easing: 'cubic-bezier(0.2, 0.9, 0.25, 1)', fill: 'backwards' },
     ),
   );
 
   // 落款は勢いよく捺す
-  const sealAt = at + 960;
+  const sealAt = at + 520;
   reveals.push(
     sealEl.animate(
       [
@@ -192,6 +211,16 @@ function draw(withCeremony: boolean): void {
     const seq = ++drawSeq;
     const { seed, n } = state.params;
 
+    // 拍子(拡散フェーズ + 筆フェーズ)。ink.ts と揃える
+    const totalMs = brushDurationMs(n);
+    const bloomMs = bloomDurationMs();
+    const startMs = 120; // 最初の一滴まで
+    const writeStartMs = startMs + bloomMs; // 筆フェーズ開始(拡散が引いた後)
+    const writeMs = totalMs - bloomMs; // 筆フェーズの長さ
+    const climaxAt = writeStartMs + writeMs; // 紋の書き上がり = 決めの時刻
+
+    // 飛墨・八百万(雷/風など)は「筆で書く〜決め」に同期させる。
+    // 拡散中(序)は WebGL の墨だけにして、SVG の演出は重ねない。
     ceremony = playCeremony(svg, plan, {
       inverted: state.inverted,
       seed,
@@ -199,15 +228,9 @@ function draw(withCeremony: boolean): void {
       element: elementEl,
       motif: state.params.motif,
       minimal: true, // 紋場内の主役は筆紋(WebGL)。旧・連撃は省く
+      burstAt: writeStartMs,
+      climaxAt,
     });
-
-    // 拍子。所要時間は ink.ts と揃える(拡散フェーズ + 筆フェーズ)
-    const totalMs = brushDurationMs(n);
-    const bloomMs = bloomDurationMs();
-    const startMs = 120; // 最初の一滴まで
-    const writeStartMs = startMs + bloomMs; // 筆フェーズ開始(拡散が引いた後)
-    const writeMs = totalMs - bloomMs; // 筆フェーズの長さ
-    const climaxAt = writeStartMs + writeMs; // 紋の書き上がり = 決めの時刻
 
     // 墨拡散 → 白く引く → 筆で紋を書く。マスク生成は非同期、古い世代は捨てる
     const maskSvg = renderKamon(plan, { ink: '#ffffff', paper: '#000000' });
@@ -224,15 +247,17 @@ function draw(withCeremony: boolean): void {
       });
     });
 
-    // 紋(SVG)は筆書きの終盤に重ねて立ち上げ、書き上がりで完成(WebGL→SVGのクロスフェード)
+    // 紋(SVG)は筆書きの「最後まで」伏せておき、書き上がってから受け渡す。
+    // WebGL の筆は書き終え(p=1)を durationMs まで保持しているので、その上に
+    // SVG をフェードインさせるとちらつかずに手渡せる(書いてる途中で完成画像を出さない)。
     reveals.push(
       svg.animate(
-        [{ opacity: 0 }, { opacity: 0, offset: 0.72 }, { opacity: 1 }],
-        { delay: writeStartMs, duration: writeMs + 200, easing: 'ease-out', fill: 'backwards' },
+        [{ opacity: 0 }, { opacity: 1 }],
+        { delay: climaxAt, duration: 260, easing: 'ease-out', fill: 'backwards' },
       ),
     );
 
-    reveal(ceremony.burstAt, climaxAt);
+    reveal(writeStartMs, climaxAt);
   }
 }
 
