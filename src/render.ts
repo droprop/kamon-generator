@@ -51,11 +51,10 @@ export function renderKamon(plan: KamonPlan, opts: RenderOptions): SVGSVGElement
   bg.setAttribute('fill', opts.paper);
   svg.appendChild(bg);
 
-  const c = plan.size / 2;
-  for (let i = 0; i < plan.n; i++) {
+  // 構図に応じた配置(radial=n回転 / cross・embrace=2配置)
+  for (const placement of plan.placements) {
     const g = document.createElementNS(NS, 'g');
-    const angle = (360 / plan.n) * i;
-    if (angle !== 0) g.setAttribute('transform', `rotate(${Number(angle.toFixed(3))} ${c} ${c})`);
+    if (placement) g.setAttribute('transform', placement);
     for (const el of plan.motifElements) g.appendChild(createElement(el, opts));
     svg.appendChild(g);
   }

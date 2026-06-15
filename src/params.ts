@@ -15,6 +15,13 @@ export type LineStyle = 'fill' | 'stroke';
 export type CenterElement = 'none' | 'dot' | 'ring';
 /** 副紋: 主モチーフの間に挟む意匠(剣片喰・星梅鉢の構造) */
 export type Accent = 'none' | 'ken' | 'hoshi';
+/**
+ * 構図: モチーフの並べ方。
+ *  radial  — 中心の周りに n 回転(◯つ盛り。既定)
+ *  cross   — 2つを斜めに交差(違い鷹羽の構造)
+ *  embrace — 2つで抱える(抱き茗荷の構造)
+ */
+export type Composition = 'radial' | 'cross' | 'embrace';
 
 export interface KamonParams {
   seed: number;
@@ -27,6 +34,7 @@ export interface KamonParams {
   strokeWidth: number;
   center: CenterElement;
   accent: Accent;
+  composition: Composition;
   /** モチーフ形状の連続バリエーション(0〜1) */
   v1: number;
   v2: number;
@@ -91,7 +99,17 @@ export function generateKamon(name: string): KamonParams {
   const accentRoll = pickWeighted<Accent>(rng, [['none', 60], ['ken', 22], ['hoshi', 18]]);
   const accentOk =
     n <= 10 && (motif === 'petal' || motif === 'leaf' || motif === 'diamond' || motif === 'scale');
-  const accent = accentOk ? accentRoll : 'none';
 
-  return { seed, n, motif, outerRing, lineStyle, strokeWidth, center, accent, v1, v2, v3 };
+  // 構図。これも rng は末尾に追記(既存の radial 紋を不変に保つ)。
+  // 直線的な意匠だけ採用し、環状(星・波・雲)は radial 固定にする。
+  const compRoll = pickWeighted<Composition>(rng, [['radial', 70], ['cross', 16], ['embrace', 14]]);
+  // 直線的な意匠のみ。環状(星・波・雲)と螺旋(巴)は交差・抱きで癒着するので radial 固定。
+  const compOk =
+    motif === 'petal' || motif === 'leaf' || motif === 'diamond' || motif === 'scale';
+  const composition = compOk ? compRoll : 'radial';
+
+  // 副紋は放射構図(radial)のときだけ。交差・抱きでは余白構造が変わるため付けない。
+  const accent = accentOk && composition === 'radial' ? accentRoll : 'none';
+
+  return { seed, n, motif, outerRing, lineStyle, strokeWidth, center, accent, composition, v1, v2, v3 };
 }

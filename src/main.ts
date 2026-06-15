@@ -279,6 +279,12 @@ function generate(rawName: string, withCeremony: boolean = true): void {
 form.addEventListener('submit', (e) => {
   e.preventDefault();
   generate(input.value, true);
+  // スマホでキーボード dismiss(~300ms)を待ってから紋場を中央スクロール
+  if (window.matchMedia('(max-width: 600px)').matches) {
+    setTimeout(() => {
+      frame.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 400);
+  }
 });
 
 saveBtn.addEventListener('click', () => {
@@ -328,10 +334,12 @@ function renderGallery(): void {
   const q = new URLSearchParams(location.search);
   const forceMotif = q.get('motif') as KamonParams['motif'] | null;
   const forceStyle = q.get('style') as KamonParams['lineStyle'] | null;
+  const forceComp = q.get('comp') as KamonParams['composition'] | null;
   names.forEach((n, i) => {
     let params = generateKamon(n);
     if (forceMotif) params = { ...params, motif: forceMotif, n: 3 + (i % 10) };
     if (forceStyle) params = { ...params, lineStyle: forceStyle };
+    if (forceComp) params = { ...params, composition: forceComp, accent: 'none' };
     const fig = document.createElement('figure');
     fig.appendChild(renderKamon(buildPlan(params), colors(false)));
     const cap = document.createElement('figcaption');

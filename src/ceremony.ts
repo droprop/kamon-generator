@@ -80,10 +80,11 @@ export function playCeremony(
   const C = plan.size / 2;
   const origin = `${C}px ${C}px`;
 
-  // 構成: children[0]=背景rect, [1..n]=回転コピー群, 残り=固定要素(外環・中心)
+  // 構成: children[0]=背景rect, 続いて配置コピー群(placements 個), 残り=固定要素(外環・中心)
+  const copies = plan.placements.length;
   const kids = Array.from(svg.children) as SVGElement[];
-  const groups = kids.slice(1, 1 + plan.n);
-  const statics = kids.slice(1 + plan.n);
+  const groups = kids.slice(1, 1 + copies);
+  const statics = kids.slice(1 + copies);
   const ink = groups[0]?.firstElementChild
     ? visibleColor(groups[0].firstElementChild as SVGElement)
     : '#211c14';

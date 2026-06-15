@@ -33,10 +33,15 @@ export type PlanElement =
 
 export interface KamonPlan {
   size: number;
-  /** 回転コピー数 */
+  /** 対称数(命名・拍子に使う。3〜12 を保つ) */
   n: number;
   /** 上向き(12時方向)に描いた1モチーフ分の要素 */
   motifElements: PlanElement[];
+  /**
+   * motifElements を配置するトランスフォーム列(SVG transform 文字列。''=そのまま)。
+   * radial は n 個の回転、cross/embrace は2個の配置。render はこれを回す。
+   */
+  placements: string[];
   /** 回転しない要素(外環・中心) */
   staticElements: PlanElement[];
 }
@@ -339,12 +344,47 @@ export function buildPlan(p: KamonParams): KamonPlan {
   const sw = p.strokeWidth;
   if (p.lineStyle === 'stroke') motifMax -= sw / 2;
 
-  const ctx: MotifCtx = { m: motifMax, ha: Math.PI / p.n, p };
+  // 構図ごとに「1モチーフの半角・大きさ」と「配置トランスフォーム列」を決める
+  let ha: number;
+  let m = motifMax;
+  let placements: string[];
+  switch (p.composition) {
+    case 'cross': {
+      // 違い: 2つを斜めに交差(X字)。細く描いて2つが分離して読めるように
+      ha = Math.PI / 9;
+      m = motifMax * 0.98;
+      placements = [`rotate(-30 ${C} ${C})`, `rotate(30 ${C} ${C})`];
+      break;
+    }
+    case 'embrace': {
+      // 抱き: 先端を上で寄せ、根を左右へ開く。先端寄りを軸に±回し、円の中央へ下げる
+      ha = Math.PI / 8;
+      m = motifMax * 0.9;
+      const py = f(C - m * 0.78);
+      const dy = f(m * 0.32); // 上に寄るぶんを下げて中央に据える
+      placements = [
+        `translate(0 ${dy}) rotate(-22 ${C} ${py})`,
+        `translate(0 ${dy}) rotate(22 ${C} ${py})`,
+      ];
+      break;
+    }
+    default: {
+      // radial: 中心まわりに n 回転(従来どおり)
+      ha = Math.PI / p.n;
+      placements = Array.from({ length: p.n }, (_, i) =>
+        i === 0 ? '' : `rotate(${f((360 / p.n) * i)} ${C} ${C})`,
+      );
+    }
+  }
+
+  const ctx: MotifCtx = { m, ha, p };
   let motifElements = MOTIF_FNS[p.motif](ctx);
 
-  // 副紋: 主モチーフと一緒に回転するよう motifElements に加える
-  if (p.accent === 'ken') motifElements = [...motifElements, ...kenAccent(motifMax, ctx.ha)];
-  else if (p.accent === 'hoshi') motifElements = [...motifElements, ...hoshiAccent(motifMax, ctx.ha)];
+  // 副紋(放射構図のときだけ): 主モチーフと一緒に回転するよう motifElements に加える
+  if (p.composition === 'radial') {
+    if (p.accent === 'ken') motifElements = [...motifElements, ...kenAccent(m, ctx.ha)];
+    else if (p.accent === 'hoshi') motifElements = [...motifElements, ...hoshiAccent(m, ctx.ha)];
+  }
 
   // 線主体: 塗り要素をアウトライン化。白抜き(paper)要素は墨線に置き換える
   if (p.lineStyle === 'stroke') {
@@ -364,5 +404,5 @@ export function buildPlan(p: KamonParams): KamonPlan {
     statics.push({ kind: 'circle', cx: C, cy: C, r: f(r), paint: 'ink', mode: 'stroke', strokeWidth: 2 });
   }
 
-  return { size: SIZE, n: p.n, motifElements, staticElements: statics };
+  return { size: SIZE, n: p.n, motifElements, placements, staticElements: statics };
 }

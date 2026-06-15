@@ -1,8 +1,9 @@
-import type { Accent, KamonParams, Motif, OuterRing } from './params';
+import type { Accent, Composition, KamonParams, Motif, OuterRing } from './params';
 
 /**
  * パラメータから決定論的に和風の紋名を合成する。
- * 形式: {外環}{陰?}{副紋?}{数詞}{モチーフ}(例:「丸に剣六つ花」「細輪に三つ巴」)
+ * radial 形式: {外環}{陰?}{副紋?}{数詞}{モチーフ}(例:「丸に剣六つ花」「細輪に三つ巴」)
+ * cross/embrace 形式: {外環}{陰?}{違い|抱き}{モチーフ}(例:「丸に違い葉」「抱き菱」)
  */
 
 export const MOTIF_NAMES: Record<Motif, string> = {
@@ -34,7 +35,18 @@ const ACCENT_NAMES: Record<Accent, string> = {
   hoshi: '星', // 星梅鉢などの「星」
 };
 
+const COMP_PREFIX: Record<Composition, string> = {
+  radial: '',
+  cross: '違い', // 違い鷹羽などの「違い」
+  embrace: '抱き', // 抱き茗荷などの「抱き」
+};
+
 export function kamonName(p: KamonParams): string {
   const kage = p.lineStyle === 'stroke' ? '陰' : ''; // 陰=輪郭線のみの紋の伝統的呼称
-  return `${RING_PREFIX[p.outerRing]}${kage}${ACCENT_NAMES[p.accent]}${COUNT_NAMES[p.n]}${MOTIF_NAMES[p.motif]}`;
+  // cross/embrace は数詞・副紋を持たず、構図名を冠する
+  const body =
+    p.composition === 'radial'
+      ? `${ACCENT_NAMES[p.accent]}${COUNT_NAMES[p.n]}`
+      : COMP_PREFIX[p.composition];
+  return `${RING_PREFIX[p.outerRing]}${kage}${body}${MOTIF_NAMES[p.motif]}`;
 }

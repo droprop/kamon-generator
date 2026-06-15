@@ -135,7 +135,10 @@ describe('kamonName', () => {
       const mon = kamonName(p);
       if (p.outerRing === 'thick') expect(mon.startsWith('丸に')).toBe(true);
       if (p.lineStyle === 'stroke') expect(mon).toContain('陰');
-      if (p.n === 3) expect(mon).toContain('三つ');
+      // 数詞は放射構図のときだけ付く(違い/抱きは構図名を冠する)
+      if (p.composition === 'radial' && p.n === 3) expect(mon).toContain('三つ');
+      if (p.composition === 'cross') expect(mon).toContain('違い');
+      if (p.composition === 'embrace') expect(mon).toContain('抱き');
     }
   });
 });
