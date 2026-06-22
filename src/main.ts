@@ -214,7 +214,7 @@ function draw(withCeremony: boolean): void {
     // 拍子(拡散フェーズ + 筆フェーズ)。ink.ts と揃える
     const totalMs = brushDurationMs(n);
     const bloomMs = bloomDurationMs();
-    const startMs = 120; // 最初の一滴まで
+    const startMs = 500; // 最初の一滴まで(詠唱テキストを単独で浮かび上がらせる時間)
     const writeStartMs = startMs + bloomMs; // 筆フェーズ開始(拡散が引いた後)
     const writeMs = totalMs - bloomMs; // 筆フェーズの長さ
     const climaxAt = writeStartMs + writeMs; // 紋の書き上がり = 決めの時刻

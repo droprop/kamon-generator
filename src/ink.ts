@@ -15,7 +15,7 @@ import { mulberry32 } from './rng';
 
 const SIM_RES = 320;
 const STEP_MS = 8;
-const BLOOM_MS = 600; // 拡散がポタッ→広がって引くまで(短く速く)
+const BLOOM_MS = 700; // 拡散がポタッ→広がって引くまで(700msに調整)
 const REDGE = 0.92; // 花弁の先端半径(uv空間)
 
 function brushSec(n: number): number {
