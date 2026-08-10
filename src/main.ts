@@ -5,10 +5,17 @@ import { renderKamon, type RenderOptions } from './render';
 import { kamonName, MOTIF_NAMES } from './name';
 import { exportPng } from './export';
 import { playCeremony, reducedMotion, type Ceremony } from './ceremony';
-import { playInkBurst, renderCrestMask, brushDurationMs, bloomDurationMs, type InkHandle } from './ink';
+import { playInkBurst, renderCrestMask, warmInk, brushDurationMs, bloomDurationMs, type InkHandle } from './ink';
 
 const INK = '#211c14';
 const PAPER = '#fbf8ee';
+
+/**
+ * 開幕ゲートの上限(ms)。紋マスクと WebGL の支度が整うまで幕を上げないが、
+ * 遅い端末で待ちぼうけにならないようここで打ち切る。打ち切った場合の遅れは
+ * 墨側の絶対時計が吸収する(正しい位相から描き始める)。
+ */
+const GATE_MS = 400;
 
 const form = document.getElementById('form') as HTMLFormElement;
 const input = document.getElementById('name-input') as HTMLInputElement;
@@ -21,6 +28,7 @@ const shockEl = document.getElementById('shockwave') as HTMLElement;
 const splashEl = document.getElementById('splash-layer') as unknown as SVGSVGElement;
 const elementEl = document.getElementById('element-layer') as unknown as SVGSVGElement;
 const incantEl = document.getElementById('incant') as HTMLElement;
+const shineEl = document.getElementById('shine') as HTMLElement;
 const ownerEl = document.getElementById('kamon-owner') as HTMLElement;
 const nameEl = document.getElementById('kamon-name') as HTMLElement;
 const sealEl = document.getElementById('kamon-seal') as HTMLElement;
@@ -178,18 +186,107 @@ function reveal(burst: number, at: number): void {
   );
   show(metaEl, sealAt + 120);
   show(actionsEl, sealAt + 220, 520);
+
+  // 箔押し: 決めのあと、刃金の光が紋の表面を一度だけ走り抜ける
+  const sweep = shineEl.animate(
+    [
+      { opacity: 0, transform: 'translateX(-130%) rotate(0deg)' },
+      { opacity: 1, offset: 0.28 },
+      { opacity: 0, transform: 'translateX(130%) rotate(0deg)' },
+    ],
+    { delay: at + 300, duration: 780, easing: 'cubic-bezier(0.35, 0, 0.2, 1)', fill: 'backwards' },
+  );
+  reveals.push(sweep);
+  // 光が抜けたら、紋はそのまま箔押しになる(以降はなぞると光が動く)
+  sweep.finished.then(startFoil).catch(() => undefined);
 }
 
-function draw(withCeremony: boolean): void {
+/* ---------- 箔押し — 完成した紋の表面で、金の光が指を追う ---------- */
+
+let foilOn = false;
+
+function moveFoil(e: PointerEvent): void {
+  const r = frame.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width; // 0(左端)〜1(右端)
+  const y = (e.clientY - r.top) / r.height;
+  // 光条は指の少し先を行き、上下位置で傾く(箔が光を拾う角度)
+  shineEl.style.transform =
+    `translateX(${((x - 0.5) * 230).toFixed(1)}%) rotate(${((y - 0.5) * -14).toFixed(1)}deg)`;
+  // 中央をなぞるほど強く光る
+  shineEl.style.opacity = (0.35 + (1 - Math.abs(x - 0.5) * 2) * 0.5).toFixed(2);
+}
+
+function fadeFoil(): void {
+  shineEl.style.opacity = '0';
+}
+
+function startFoil(): void {
+  if (foilOn || reducedMotion()) return;
+  foilOn = true;
+  // 遷移を効かせる前に、基準値と同じ静止姿勢を明示的に置く。
+  // ここを飛ばすと、一閃の終わりから逆走する光が見えてしまう。
+  shineEl.style.transform = 'translateX(-130%) rotate(0deg)';
+  shineEl.style.opacity = '0';
+  shineEl.classList.add('foil');
+  frame.addEventListener('pointermove', moveFoil);
+  frame.addEventListener('pointerleave', fadeFoil);
+  frame.addEventListener('pointercancel', fadeFoil);
+}
+
+function stopFoil(): void {
+  if (!foilOn) return;
+  foilOn = false;
+  frame.removeEventListener('pointermove', moveFoil);
+  frame.removeEventListener('pointerleave', fadeFoil);
+  frame.removeEventListener('pointercancel', fadeFoil);
+  shineEl.classList.remove('foil');
+  shineEl.style.transform = '';
+  shineEl.style.opacity = '';
+}
+
+/** 紋(SVG)から、筆演出が使う白=墨のマスクを起こす。失敗しても演出は続ける */
+function buildCrestMask(plan: ReturnType<typeof buildPlan>): Promise<HTMLCanvasElement | undefined> {
+  const maskSvg = renderKamon(plan, { ink: '#ffffff', paper: '#000000' });
+  maskSvg.setAttribute('width', '360');
+  maskSvg.setAttribute('height', '360');
+  return renderCrestMask(new XMLSerializer().serializeToString(maskSvg)).catch(() => undefined);
+}
+
+async function draw(withCeremony: boolean): Promise<void> {
   if (!state) return;
+  const seq = ++drawSeq; // draw 世代。非同期の支度が古い生成に紛れ込むのを防ぐ
   ceremony?.cancel();
   ceremony = null;
   ink?.cancel();
   ink = null;
   for (const a of reveals) a.cancel();
   reveals = [];
+  stopFoil();
 
   const plan = buildPlan(state.params);
+  const animated = withCeremony && !reducedMotion();
+
+  /*
+   * 開幕ゲート — 支度が済むまで幕を上げない。
+   *
+   * 墨のマスク生成と WebGL の初期化は初回だけ重い同期処理を含む。以前はこれを
+   * 演出の開始後に踏んでいたため、メインスレッドが止まって詠唱がつっかえ、
+   * さらに墨だけが数百ms 後ろへずれて「書き上がった紋」と「書いている墨」が
+   * 画面上で重なっていた。先に済ませてしまえば、どちらも起きない。
+   * 2回目以降はキャッシュに当たるので、この待ちは実質ゼロになる。
+   */
+  let mask: HTMLCanvasElement | undefined;
+  let pending: Promise<HTMLCanvasElement | undefined> | undefined;
+  if (animated) {
+    pending = buildCrestMask(plan);
+    warmInk(inkCanvas);
+    mask = await Promise.race([
+      pending,
+      new Promise<undefined>((r) => setTimeout(() => r(undefined), GATE_MS)),
+    ]);
+    if (seq !== drawSeq) return; // 待つ間に次の生成が始まっていた
+  }
+
   const svg = renderKamon(plan, colors(state.inverted));
   container.replaceChildren(svg);
   setTexts();
@@ -207,8 +304,13 @@ function draw(withCeremony: boolean): void {
     }
   }
 
-  if (withCeremony && !reducedMotion()) {
-    const seq = ++drawSeq;
+  if (!animated) {
+    // 儀式を伴わない表示(反転・共有リンクからの復元)でも箔押しは効かせる
+    startFoil();
+    return;
+  }
+
+  {
     const { seed, n } = state.params;
 
     // 拍子(拡散フェーズ + 筆フェーズ)。ink.ts と揃える
@@ -218,6 +320,9 @@ function draw(withCeremony: boolean): void {
     const writeStartMs = startMs + bloomMs; // 筆フェーズ開始(拡散が引いた後)
     const writeMs = totalMs - bloomMs; // 筆フェーズの長さ
     const climaxAt = writeStartMs + writeMs; // 紋の書き上がり = 決めの時刻
+
+    // 演出全体で共有する時計の原点。WAAPI も WebGL もここからの経過で動かす
+    const t0 = performance.now();
 
     // 飛墨・八百万(雷/風など)は「筆で書く〜決め」に同期させる。
     // 拡散中(序)は WebGL の墨だけにして、SVG の演出は重ねない。
@@ -232,20 +337,25 @@ function draw(withCeremony: boolean): void {
       climaxAt,
     });
 
-    // 墨拡散 → 白く引く → 筆で紋を書く。マスク生成は非同期、古い世代は捨てる
-    const maskSvg = renderKamon(plan, { ink: '#ffffff', paper: '#000000' });
-    maskSvg.setAttribute('width', '360');
-    maskSvg.setAttribute('height', '360');
-    renderCrestMask(new XMLSerializer().serializeToString(maskSvg)).then((mask) => {
-      if (seq !== drawSeq) return;
+    // 墨拡散 → 白く引く → 筆で紋を書く
+    const startInk = (crest: HTMLCanvasElement): void => {
       ink = playInkBurst(inkCanvas, {
         seed,
         n,
-        delayMs: startMs,
+        startAt: t0 + startMs,
         durationMs: totalMs + 400,
-        crest: mask,
+        crest,
       });
-    });
+    };
+    if (mask) {
+      startInk(mask);
+    } else {
+      // ゲートで待ち切れなかった分。遅れて届いても絶対時計が位相を合わせる
+      pending?.then((late) => {
+        if (seq !== drawSeq || !late) return;
+        startInk(late);
+      });
+    }
 
     // 紋(SVG)は筆書きの「最後まで」伏せておき、書き上がってから受け渡す。
     // WebGL の筆は書き終え(p=1)を durationMs まで保持しているので、その上に
@@ -270,7 +380,7 @@ function generate(rawName: string, withCeremony: boolean = true): void {
   const params = generateKamon(name);
   state = { name, params, monName: kamonName(params), inverted: state?.inverted ?? false };
   input.blur();
-  draw(withCeremony);
+  void draw(withCeremony);
   const url = new URL(location.href);
   url.searchParams.set('n', name);
   history.replaceState(null, '', url);
@@ -310,7 +420,7 @@ invertBtn.addEventListener('click', () => {
   if (!state) return;
   state.inverted = !state.inverted;
   invertBtn.setAttribute('aria-pressed', String(state.inverted));
-  draw(false);
+  void draw(false);
   if (!reducedMotion()) {
     container.querySelector('svg')?.animate([{ opacity: 0.35 }, { opacity: 1 }], {
       duration: 260,
@@ -370,7 +480,7 @@ async function freezeInk(): Promise<void> {
   const freeze = (t: number): void => {
     ink?.cancel();
     ink = playInkBurst(inkCanvas, {
-      seed: params.seed, n: params.n, delayMs: 0, durationMs: 2000, crest: mask, freezeAt: t,
+      seed: params.seed, n: params.n, startAt: performance.now(), durationMs: 2000, crest: mask, freezeAt: t,
     });
   };
   freeze(Number(q.get('t') ?? '0.5'));
@@ -394,12 +504,29 @@ async function freezeInk(): Promise<void> {
   };
 }
 
+/*
+ * WebGL の初期化を、誰も待っていない時間に済ませておく。
+ * 初回だけ数百ms の同期処理になるので、初期表示を描き終えた直後の暇な隙に
+ * 片付けておく。名前を打ち始めた時点でも念のため呼ぶ(済んでいれば即返る)。
+ */
+function scheduleWarm(): void {
+  const warm = (): void => { warmInk(inkCanvas); };
+  const idle = (window as unknown as {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void;
+  }).requestIdleCallback;
+  if (idle) idle(warm, { timeout: 300 });
+  else setTimeout(warm, 200);
+  // 保険。アイドルが回る前に触られた時のために、フォーカスの描画を挟んでから走らせる
+  input.addEventListener('focus', () => setTimeout(warm, 0), { once: true });
+}
+
 const query = new URLSearchParams(location.search);
 if (query.get('debug') === 'ink') {
   freezeInk();
 } else if (query.get('debug') === 'gallery') {
   renderGallery();
 } else {
+  scheduleWarm();
   const initial = query.get('n');
   if (initial) {
     input.value = initial;

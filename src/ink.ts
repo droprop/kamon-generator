@@ -202,23 +202,39 @@ interface Renderer {
   clear(): void;
 }
 
+/**
+ * コンパイル結果はここでは照会しない。
+ * getShaderParameter(COMPILE_STATUS) はドライバの完了待ちを強制するので、
+ * 1本ずつ聞くとコンパイルが直列化してしまう。結果は linkAll でまとめて回収する。
+ */
 function compile(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader {
   const sh = gl.createShader(type)!;
   gl.shaderSource(sh, src);
   gl.compileShader(sh);
-  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh) ?? 'compile');
   return sh;
 }
-function link(gl: WebGL2RenderingContext, frag: string): WebGLProgram {
-  const p = gl.createProgram()!;
-  gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, VERT));
-  gl.attachShader(p, compile(gl, gl.FRAGMENT_SHADER, frag));
-  gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'link');
-  return p;
+
+/**
+ * 全プログラムのリンクを投げてから結果を回収する。
+ * KHR_parallel_shader_compile が効く環境では各シェーダが並行してコンパイルされ、
+ * 初回に一度だけ発生する停止時間がまとまって短くなる。
+ */
+function linkAll(gl: WebGL2RenderingContext, frags: string[]): WebGLProgram[] {
+  const progs = frags.map((frag) => {
+    const p = gl.createProgram()!;
+    gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, VERT));
+    gl.attachShader(p, compile(gl, gl.FRAGMENT_SHADER, frag));
+    gl.linkProgram(p);
+    return p;
+  });
+  for (const p of progs) {
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'link');
+  }
+  return progs;
 }
 
 const renderers = new WeakMap<HTMLCanvasElement, Renderer>();
+const warmed = new WeakSet<HTMLCanvasElement>();
 
 function getRenderer(canvas: HTMLCanvasElement): Renderer {
   const cached = renderers.get(canvas);
@@ -237,12 +253,11 @@ function getRenderer(canvas: HTMLCanvasElement): Renderer {
   const hasFloat = !!gl.getExtension('EXT_color_buffer_float');
   const internal = hasFloat ? gl.RGBA16F : gl.RGBA8;
   const ftype = hasFloat ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
+  gl.getExtension('KHR_parallel_shader_compile'); // 有効化するだけでリンクが並行化する
 
   let simProg: WebGLProgram, dispProg: WebGLProgram, brushProg: WebGLProgram;
   try {
-    simProg = link(gl, SIM_FRAG);
-    dispProg = link(gl, DISP_FRAG);
-    brushProg = link(gl, BRUSH_FRAG);
+    [simProg, dispProg, brushProg] = linkAll(gl, [SIM_FRAG, DISP_FRAG, BRUSH_FRAG]);
   } catch (e) {
     console.warn('ink: shader unavailable', e);
     renderers.set(canvas, broken);
@@ -423,9 +438,45 @@ function getRenderer(canvas: HTMLCanvasElement): Renderer {
 
 const NOOP: InkHandle = { cancel() {}, total: 0 };
 
+/**
+ * WebGL の初期化を、演出が始まる前の暇な時間に済ませておく。
+ *
+ * コンテキスト生成・シェーダのコンパイル/リンク・ドライバのパイプライン生成は
+ * 初回だけで数百ms かかる同期処理で(冷えた GPU プロセスでは実測 650ms 超)、
+ * これを演出中に踏むとメインスレッドが止まり、詠唱と墨の拍子が丸ごと崩れる。
+ * 2回目以降はキャッシュに当たって即座に返る。
+ *
+ * @returns この canvas で墨演出が使えるか
+ */
+export function warmInk(canvas: HTMLCanvasElement): boolean {
+  const r = getRenderer(canvas);
+  if (!r.ok || warmed.has(canvas)) return r.ok;
+  warmed.add(canvas);
+  // パイプライン生成はプログラムごとに最初の drawArrays で走る。
+  // 3本すべてを一度だけ空打ちし、同じタスク内で消すので画面には出ない。
+  r.setBrush(0, 6);
+  r.resetBloom();
+  r.bloomTo(STEP_MS / 1000); // sim + disp
+  r.brushAt(0); // brush
+  r.clear();
+  return true;
+}
+
 export function playInkBurst(
   canvas: HTMLCanvasElement,
-  opts: { seed: number; n: number; delayMs: number; durationMs: number; crest?: TexImageSource; freezeAt?: number },
+  opts: {
+    seed: number;
+    n: number;
+    /**
+     * 墨が落ち始める絶対時刻(performance.now() 基準)。
+     * 相対遅延にすると、マスク生成や GL 初期化にかかった時間だけ墨だけが後ろへ
+     * ずれ、WAAPI で組んだ他の演出と拍子が合わなくなる。演出全体で同じ時計を使う。
+     */
+    startAt: number;
+    durationMs: number;
+    crest?: TexImageSource;
+    freezeAt?: number;
+  },
 ): InkHandle {
   const r = getRenderer(canvas);
   if (!r.ok || !opts.crest) return NOOP;
@@ -456,24 +507,26 @@ export function playInkBurst(
   }
 
   let raf = 0;
-  let startT = 0;
   let cancelled = false;
   let bloomStarted = false;
   const durSec = opts.durationMs / 1000;
 
+  // 経過は常に startAt からの絶対差で測る。開始が遅れても、その時刻に本来
+  // 描かれているべき位相から描き始めるので、他の演出と重なることがない。
   const tick = (now: number): void => {
     if (cancelled) return;
-    if (!startT) startT = now;
-    const elapsed = (now - startT) / 1000;
+    const elapsed = (now - opts.startAt) / 1000;
     if (elapsed >= durSec) { r.clear(); return; }
-    if (elapsed < bloomSec && !bloomStarted) { r.resetBloom(); bloomStarted = true; }
-    renderAt(elapsed);
+    if (elapsed >= 0) {
+      if (elapsed < bloomSec && !bloomStarted) { r.resetBloom(); bloomStarted = true; }
+      renderAt(elapsed);
+    }
     raf = requestAnimationFrame(tick);
   };
 
   const startTimer = window.setTimeout(() => {
     if (!cancelled) raf = requestAnimationFrame(tick);
-  }, Math.max(0, opts.delayMs));
+  }, Math.max(0, opts.startAt - performance.now()));
 
   return {
     total,
@@ -491,11 +544,14 @@ export async function renderCrestMask(svgString: string, size = 360): Promise<HT
   const url = URL.createObjectURL(new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' }));
   try {
     const img = new Image();
+    img.decoding = 'async';
     await new Promise<void>((res, rej) => {
       img.onload = () => res();
       img.onerror = () => rej(new Error('crest mask load failed'));
       img.src = url;
     });
+    // 先にデコードを済ませておくと、続く drawImage がラスタライズを抱えずに済む
+    await img.decode().catch(() => undefined);
     const c = document.createElement('canvas');
     c.width = size;
     c.height = size;

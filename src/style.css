@@ -291,6 +291,8 @@ button {
   position: relative;
   /* 低いモニタでは紋場も縮め、入力欄から紋までが一画面に収まるようにする */
   width: min(74vw, 19.5rem, 48vh);
+  /* 横になぞる指は箔押しの光へ、縦のスワイプはページのスクロールへ渡す */
+  touch-action: pan-y;
 }
 
 /* 結界の目盛環(金の細環 + 60刻みのティック) */
@@ -403,26 +405,39 @@ button {
   z-index: 3;
 }
 
-/* 完成後、紋の表面を走り抜ける刃金の光 */
+/*
+ * 箔押し — 完成後、紋の表面を走り抜ける刃金の光。
+ * 一閃のあとは紋場をなぞると光が指を追う(位置と傾きは main.ts が与える)。
+ * z-index は墨レイヤー(2)・詠唱(3)より上。紋の「表面」で光る必要がある。
+ */
 .shine-wrap {
   position: absolute;
   inset: 0;
   border-radius: 50%;
   overflow: hidden;
   pointer-events: none;
+  z-index: 4;
 }
 
 .shine {
   position: absolute;
   inset: -30%;
+  /* 白の芯を金でくるむと、ただの反射ではなく箔に見える */
   background: linear-gradient(
     105deg,
-    rgba(255, 253, 242, 0) 40%,
-    rgba(255, 253, 242, 0.95) 50%,
-    rgba(255, 253, 242, 0) 60%
+    rgba(255, 253, 242, 0) 38%,
+    rgba(226, 197, 126, 0.5) 46%,
+    rgba(255, 255, 250, 0.95) 50%,
+    rgba(226, 197, 126, 0.5) 54%,
+    rgba(255, 253, 242, 0) 62%
   );
   opacity: 0;
   transform: translateX(-130%);
+}
+
+/* 追従中だけ遷移を効かせる(一閃の最中に効かせると光が逆走して見える) */
+.shine.foil {
+  transition: transform 0.26s ease-out, opacity 0.4s ease-out;
 }
 
 /* ---------- 紋帳の記載(縦書きの銘と落款) ---------- */
