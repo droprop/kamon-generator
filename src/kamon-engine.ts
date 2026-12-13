@@ -18,10 +18,13 @@ export interface KamonRenderColors {
   stroke?: string;
   paper?: string;
   solidBg?: boolean;
+  guideStroke?: string;
+  guideAccent?: string;
 }
 
 export interface GeneratedKamon {
   innerMarkup: string;
+  guideMarkup: string;
   pureSvgString: string;
   samplePoints: SamplePoint[];
   crestName: string;
@@ -1751,6 +1754,48 @@ function buildCrestMetadata(params: KamonParams): {
   };
 }
 
+/* ---------------- 作図コンパスガイド（形成演出専用・純粋SVG出力には含めない） ---------------- */
+
+function buildGuides(params: KamonParams, colors: KamonRenderColors): string {
+  const strokeCol = colors.guideStroke ?? colors.stroke ?? colors.ink ?? '#8f7536';
+  const accCol = colors.guideAccent ?? colors.guideStroke ?? '#bc4232';
+  const sym = clamp(Math.round(params.symmetry), 2, 24);
+  const scale = params.scale;
+  const rot = params.rotation;
+
+  const radii = [92, 67, 67 / 1.618, 17];
+  let g = `<g class="kamon-guides" fill="none" stroke="${escAttr(strokeCol)}" stroke-linecap="round">`;
+  g += `<g transform="rotate(${fmt(rot)}) scale(${fmt(scale)})">`;
+
+  for (let i = 0; i < radii.length; i++) {
+    g += `<circle cx="0" cy="0" r="${fmt(radii[i])}" stroke-width="0.65" stroke-dasharray="2.4 2.4" opacity="0.34"/>`;
+  }
+
+  // 対称軸ガイド線
+  const axisCount = Math.min(sym, 16);
+  for (let i = 0; i < axisCount; i++) {
+    const a = (360 * i) / axisCount;
+    const p1 = polar(100, a);
+    const p2 = polar(8, a);
+    g += `<line x1="${fmt(p2.x)}" y1="${fmt(p2.y)}" x2="${fmt(p1.x)}" y2="${fmt(p1.y)}" stroke-width="0.55" stroke-dasharray="3.5 3" opacity="0.28"/>`;
+  }
+
+  // 外周方位目盛
+  for (let i = 0; i < 24; i++) {
+    const a = i * 15;
+    const major = i % 6 === 0;
+    const p0 = polar(major ? 96 : 99, a);
+    const p1 = polar(105, a);
+    g += `<line x1="${fmt(p0.x)}" y1="${fmt(p0.y)}" x2="${fmt(p1.x)}" y2="${fmt(p1.y)}" stroke="${escAttr(accCol)}" stroke-width="${major ? '0.9' : '0.5'}" opacity="${major ? '0.52' : '0.28'}"/>`;
+  }
+
+  // 中心レティクル
+  g += `<line x1="-6" y1="0" x2="6" y2="0" stroke="${escAttr(accCol)}" stroke-width="0.65" opacity="0.5"/>`;
+  g += `<line x1="0" y1="-6" x2="0" y2="6" stroke="${escAttr(accCol)}" stroke-width="0.65" opacity="0.5"/>`;
+  g += `</g></g>`;
+  return g;
+}
+
 /* ---------------- 公開 API ---------------- */
 
 export function buildKamon(params: KamonParams, colors: KamonRenderColors): GeneratedKamon {
@@ -1775,7 +1820,8 @@ export function buildKamon(params: KamonParams, colors: KamonRenderColors): Gene
 
   const defsMarkup = defsList.length ? `<defs>${defsList.join('')}</defs>` : '';
   const crestTransform = `rotate(${fmt(params.rotation)}) scale(${fmt(params.scale)})`;
-  const innerMarkup = `${defsMarkup}<g class="kamon-crest" transform="${crestTransform}">${frameRes.markup}${swordsMarkup}${motifRes.markup}${coreMarkup}</g>`;
+  const innerMarkup = `<g class="kamon-crest">${defsMarkup}<g transform="${crestTransform}">${frameRes.markup}${swordsMarkup}${motifRes.markup}${coreMarkup}</g></g>`;
+  const guideMarkup = buildGuides(params, colors);
 
   const bgRect = colors.solidBg
     ? `<rect x="-120" y="-120" width="240" height="240" fill="${escAttr(colors.paper ?? '#fbf8ee')}"/>`
@@ -1789,6 +1835,7 @@ export function buildKamon(params: KamonParams, colors: KamonRenderColors): Gene
 
   return {
     innerMarkup,
+    guideMarkup,
     pureSvgString,
     samplePoints,
     ...meta,
@@ -1798,6 +1845,7 @@ export function buildKamon(params: KamonParams, colors: KamonRenderColors): Gene
 export function createKamonSvgElement(
   generated: GeneratedKamon,
   colors: KamonRenderColors,
+  opts?: { includeGuides?: boolean },
 ): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('xmlns', SVG_NS);
@@ -1805,6 +1853,7 @@ export function createKamonSvgElement(
   const bgRect = colors.solidBg
     ? `<rect x="-120" y="-120" width="240" height="240" fill="${escAttr(colors.paper ?? '#fbf8ee')}"/>`
     : '';
-  svg.innerHTML = `${bgRect}${generated.innerMarkup}`;
+  const guides = opts?.includeGuides ? generated.guideMarkup : '';
+  svg.innerHTML = `${bgRect}${guides}${generated.innerMarkup}`;
   return svg;
 }

@@ -90,7 +90,7 @@ body::before {
   display: block;
 }
 
-/* ---------- Layer 3 / 4: 全画面パーティクル・稲妻・衝撃波 & 閃光 ---------- */
+/* ---------- Layer 3: 全画面パーティクル・二重波紋 FX レイヤー ---------- */
 
 .fx-canvas {
   position: fixed;
@@ -100,21 +100,6 @@ body::before {
   z-index: 3;
   pointer-events: none;
   display: block;
-}
-
-.climax-flash {
-  position: fixed;
-  inset: 0;
-  z-index: 4;
-  pointer-events: none;
-  opacity: 0;
-  transform-origin: var(--flash-x, 50%) var(--flash-y, 44%);
-  background: radial-gradient(
-    circle at var(--flash-x, 50%) var(--flash-y, 44%),
-    rgba(255, 252, 238, 0.94) 0%,
-    color-mix(in srgb, var(--elem-flash, #ffb552) 56%, transparent) 34%,
-    transparent 74%
-  );
 }
 
 /* ---------- 環境光: 巡る作図コンパス円 ---------- */
@@ -461,6 +446,11 @@ button {
   color: var(--kin);
   pointer-events: none;
   transform-origin: 50% 50%;
+  transition: opacity 0.45s ease;
+}
+
+.frame.is-revealing .stage-ring {
+  opacity: 0.25;
 }
 
 #kamon-container {
@@ -513,82 +503,6 @@ button {
   width: 100%;
   height: auto;
   filter: drop-shadow(0 1px 6px rgba(33, 28, 20, 0.1));
-}
-
-/* 落墨・運筆: 紋が徐々に書き上がる WebGL2 レイヤー */
-.ink-canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  pointer-events: none;
-  z-index: 2;
-}
-
-/* 詠唱: 落墨のあいだ紋場に浮かぶ結びの文言 */
-.incant {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  margin: 0;
-  writing-mode: vertical-rl;
-  text-orientation: upright;
-  font-size: 0.94rem;
-  letter-spacing: 0.34em;
-  color: var(--sumi);
-  text-shadow: 0 1px 12px rgba(251, 248, 238, 0.92);
-  opacity: 0;
-  pointer-events: none;
-  z-index: 3;
-}
-
-.frame.is-inverted .incant {
-  color: var(--paper);
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.65);
-}
-
-/* 属性別の煌めく残光 */
-.bloom {
-  position: absolute;
-  inset: -65%;
-  border-radius: 50%;
-  background: radial-gradient(
-    closest-side,
-    color-mix(in srgb, var(--elem-flash, var(--elem-accent, var(--shu))) 48%, transparent) 0%,
-    color-mix(in srgb, var(--elem-accent, var(--shu)) 26%, transparent) 44%,
-    transparent 74%
-  );
-  opacity: 0;
-  pointer-events: none;
-}
-
-/* 打ち込みの瞬間に走り抜ける二重衝撃波 */
-.shockwave {
-  position: absolute;
-  inset: -11px;
-  border-radius: 50%;
-  border: 2.5px solid var(--elem-accent, var(--shu));
-  box-shadow: 0 0 18px color-mix(in srgb, var(--elem-flash, var(--elem-accent, var(--shu))) 55%, transparent);
-  opacity: 0;
-  pointer-events: none;
-}
-
-.shockwave-outer {
-  inset: -24px;
-  border-width: 1.5px;
-  border-color: var(--elem-flash, var(--kin));
-}
-
-/* 打ち込みの瞬間に弾ける集中線 */
-.burst-lines {
-  position: absolute;
-  inset: -24%;
-  color: var(--elem-accent, var(--shu));
-  opacity: 0;
-  transform-origin: 50% 50%;
-  pointer-events: none;
 }
 
 /* 箔押し */
@@ -674,20 +588,6 @@ button {
   box-shadow:
     inset 0 0 6px rgba(70, 8, 0, 0.36),
     0 4px 12px rgba(33, 28, 20, 0.2);
-}
-
-/* 納刀の一閃: 銘の上を刃のように走る墨条 */
-.mei-cut {
-  position: absolute;
-  top: -8%;
-  left: 50%;
-  width: 2.5px;
-  height: 116%;
-  transform: translateX(-50%) scaleY(0);
-  transform-origin: center top;
-  background: linear-gradient(180deg, transparent, var(--sumi), transparent);
-  opacity: 0;
-  pointer-events: none;
 }
 
 .crest-head-row {
@@ -784,16 +684,6 @@ body.is-awakened #kamon-meta {
     writing-mode: horizontal-tb;
     font-size: 1.3rem;
     letter-spacing: 0.26em;
-  }
-
-  .mei-cut {
-    top: 50%;
-    left: -6%;
-    width: 112%;
-    height: 2.5px;
-    transform: translateY(-50%) scaleX(0);
-    transform-origin: left center;
-    background: linear-gradient(90deg, transparent, var(--sumi), transparent);
   }
 
   .crest-head-row {

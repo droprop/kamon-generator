@@ -117,14 +117,7 @@
               <circle cx="100" cy="100" r="95" fill="none" stroke="currentColor" stroke-width="2.6" pathLength="360" stroke-dasharray="0.6 5.4" opacity="0.35" />
             </svg>
             <div id="kamon-container" aria-live="polite"></div>
-            <!-- 落墨・運筆: WebGL2で墨がにじみ、毛筆が紋を徐々に書き上げるレイヤー -->
-            <canvas id="ink-canvas" class="ink-canvas" aria-hidden="true"></canvas>
-            <p class="incant" id="incant" aria-hidden="true">名を以て、紋と結ぶ</p>
             <div class="shine-wrap" aria-hidden="true"><div class="shine" id="shine"></div></div>
-            <div class="bloom" id="bloom" aria-hidden="true"></div>
-            <div class="shockwave" id="shockwave" aria-hidden="true"></div>
-            <div class="shockwave shockwave-outer" id="shockwave-outer" aria-hidden="true"></div>
-            <svg id="burst-lines" class="burst-lines" viewBox="0 0 200 200" aria-hidden="true"></svg>
           </div>
           <div class="registry">
             <p id="kamon-name"></p>
@@ -132,8 +125,6 @@
               <span id="kamon-seal" class="seal" aria-hidden="true"></span>
               <span class="seal-ring" id="seal-ring" aria-hidden="true"></span>
             </div>
-            <!-- 納刀の一閃: 銘の上を刃のように走る墨条(PCは縦・スマホは横) -->
-            <div class="mei-cut" id="mei-cut" aria-hidden="true"></div>
           </div>
         </div>
         <div class="crest-head-row">
@@ -190,10 +181,8 @@
       </footer>
     </main>
 
-    <!-- Layer 3: 全画面パーティクル・雷撃・花びら・気泡・波紋FXレイヤー(pointer-events: none) -->
+    <!-- Layer 3: 全画面FXレイヤー(montuzuri準拠のパーティクル＆波紋リング / pointer-events: none) -->
     <canvas id="fx-canvas" class="fx-canvas" aria-hidden="true"></canvas>
-    <!-- クライマックス全画面閃光 -->
-    <div id="climax-flash" class="climax-flash" aria-hidden="true"></div>
 
     <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
     <script type="module" src="/src/main.ts"></script>

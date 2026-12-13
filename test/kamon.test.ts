@@ -151,9 +151,16 @@ describe('buildKamon', () => {
             const built = buildKamon(params, colors);
             expect(built.pureSvgString.startsWith('<svg ')).toBe(true);
             expect(built.pureSvgString.endsWith('</svg>')).toBe(true);
+            expect(built.pureSvgString).toContain('class="kamon-crest"');
+            expect(built.pureSvgString).not.toContain('class="kamon-guides"');
             expect(built.pureSvgString).not.toContain('NaN');
             expect(built.pureSvgString).not.toContain('Infinity');
             expect(built.pureSvgString).not.toContain('undefined');
+
+            expect(built.guideMarkup).toContain('class="kamon-guides"');
+            expect(built.guideMarkup).not.toContain('NaN');
+            expect(built.guideMarkup).not.toContain('Infinity');
+            expect(built.guideMarkup).not.toContain('undefined');
 
             expect(built.crestName.length).toBeGreaterThan(1);
             expect(built.reading.length).toBeGreaterThan(1);

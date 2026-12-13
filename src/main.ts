@@ -10,24 +10,12 @@ import {
 import {
   FluidSimulation,
   breatheElementalAura,
-  burstElementalContour,
-  createClimaxSurgeState,
-  startElementalClimaxSurge,
-  stepElementalClimaxSurge,
+  triggerMontsuzuriBurst,
   type AuraState,
 } from './fluid';
 import { FXLayer } from './fx-layer';
-import {
-  bloomDurationMs,
-  brushDurationMs,
-  playInkBurst,
-  renderCrestMask,
-  warmInk,
-  type InkHandle,
-} from './ink';
 import { exportPng, exportSvg } from './export';
 import {
-  createRevealTimeline,
   createStageInteractive,
   playInvertFlip,
   playPageEntrance,
@@ -38,15 +26,12 @@ import {
   setupInputMotion,
   setupMagneticPrimaryButton,
   showToast,
+  startCrestRevealRitual,
   type RevealElements,
 } from './motion';
 
-/** マスク生成・WebGL準備の上限待ち時間(ms) */
-const GATE_MS = 400;
-
 const fluidCanvas = document.getElementById('fluid-canvas') as HTMLCanvasElement;
 const fxCanvas = document.getElementById('fx-canvas') as HTMLCanvasElement;
-const climaxFlashEl = document.getElementById('climax-flash') as HTMLElement;
 const ambientSvg = document.querySelector<SVGSVGElement>('.ambient svg');
 const emblemEl = document.querySelector('header .emblem') as HTMLElement;
 const riteEl = document.querySelector('header .rite') as HTMLElement;
@@ -65,12 +50,6 @@ const stageEl = document.querySelector('.stage') as HTMLElement;
 const frame = document.getElementById('kamon-frame') as HTMLElement;
 const stageRingEl = document.getElementById('stage-ring') as unknown as SVGSVGElement;
 const container = document.getElementById('kamon-container') as HTMLElement;
-const inkCanvas = document.getElementById('ink-canvas') as HTMLCanvasElement;
-const incantEl = document.getElementById('incant') as HTMLElement;
-const bloom = document.getElementById('bloom') as HTMLElement;
-const shockEl = document.getElementById('shockwave') as HTMLElement;
-const shockOuterEl = document.getElementById('shockwave-outer') as HTMLElement;
-const burstLinesEl = document.getElementById('burst-lines') as unknown as SVGSVGElement;
 const shineEl = document.getElementById('shine') as HTMLElement;
 const ownerEl = document.getElementById('kamon-owner') as HTMLElement;
 const elementBadgeEl = document.getElementById('kamon-element-badge') as HTMLElement;
@@ -78,7 +57,6 @@ const readingEl = document.getElementById('kamon-reading') as HTMLElement;
 const nameEl = document.getElementById('kamon-name') as HTMLElement;
 const sealEl = document.getElementById('kamon-seal') as HTMLElement;
 const sealRingEl = document.getElementById('seal-ring') as HTMLElement;
-const meiCutEl = document.getElementById('mei-cut') as HTMLElement;
 const metaEl = document.getElementById('kamon-meta') as HTMLElement;
 const storyEl = document.getElementById('kamon-story') as HTMLElement;
 const saveBtn = document.getElementById('save-btn') as HTMLButtonElement;
@@ -97,7 +75,6 @@ interface State {
 }
 
 let state: State | null = null;
-let ink: InkHandle | null = null;
 let fluid: FluidSimulation | null = null;
 let fxLayer: FXLayer | null = null;
 let revealCtrl: { kill(): void } | null = null;
@@ -108,8 +85,8 @@ let stageInteractive: ReturnType<typeof createStageInteractive> | null = null;
 let drawSeq = 0;
 let revealed = false;
 let auraReady = false;
-const auraState: AuraState = { acc: 0, cursor: 0, sparkTimer: 0 };
-const surgeState = createClimaxSurgeState();
+let auraStartAtMs = 0;
+const auraState: AuraState = { acc: 0, cursor: 0 };
 
 const revealEls: RevealElements = {
   ambientSvg,
@@ -117,15 +94,7 @@ const revealEls: RevealElements = {
   frame,
   stageRing: stageRingEl,
   container,
-  inkCanvasEl: inkCanvas,
-  incantEl,
-  climaxFlashEl,
-  bloom,
-  shockEl,
-  shockOuterEl,
-  burstLinesEl,
   shineEl,
-  meiCutEl,
   ownerEl,
   elementBadgeEl,
   readingEl,
@@ -140,8 +109,22 @@ const revealEls: RevealElements = {
 /** 画面プレビュー用配色（通常は背面流体を和紙ベール越しに透かす） */
 function previewColors(inverted: boolean): KamonRenderColors {
   return inverted
-    ? { ink: '#fbf8ee', stroke: '#fbf8ee', paper: '#211c14', solidBg: true }
-    : { ink: '#211c14', stroke: '#211c14', paper: '#fbf8ee', solidBg: false };
+    ? {
+        ink: '#fbf8ee',
+        stroke: '#fbf8ee',
+        paper: '#211c14',
+        solidBg: true,
+        guideStroke: '#d4b870',
+        guideAccent: '#e87664',
+      }
+    : {
+        ink: '#211c14',
+        stroke: '#211c14',
+        paper: '#fbf8ee',
+        solidBg: false,
+        guideStroke: '#8f7536',
+        guideAccent: '#bc4232',
+      };
 }
 
 /** 純粋 PNG 書き出し用配色（常に不透明の単体紋として保存） */
@@ -162,55 +145,23 @@ function clampVal(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, Number.isFinite(v) ? v : min));
 }
 
-function inkStrokeCount(params: KamonParams): number {
-  return Math.max(4, Math.min(8, params.symmetry));
-}
-
-/** 家紋ステージの画面座標・半径・正規化中心を取得する */
-function getStageMetrics(): {
-  cx: number;
-  cy: number;
-  radiusPx: number;
-  cxNorm: number;
-  cyNorm: number;
-} {
+/** 家紋ステージの画面座標・半径を取得する（montuzuri/js/main.js measureStageMetrics 準拠） */
+function getStageMetrics(): { cx: number; cy: number; radiusPx: number } {
   const vw = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 1);
   const vh = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 1);
   const rect = frame.getBoundingClientRect();
   const valid = rect.width > 4 && rect.height > 4;
   const cx = valid ? rect.left + rect.width * 0.5 : vw * 0.5;
-  const cy = valid ? rect.top + rect.height * 0.5 : vh * 0.44;
-  const radiusPx = valid ? Math.min(rect.width, rect.height) * 0.42 : Math.min(vw, vh) * 0.22;
-  return {
-    cx,
-    cy,
-    radiusPx,
-    cxNorm: clampVal(cx / vw, 0.05, 0.95),
-    cyNorm: clampVal(cy / vh, 0.05, 0.95),
-  };
-}
-
-function syncFlashOrigin(): ReturnType<typeof getStageMetrics> {
-  const m = getStageMetrics();
-  document.documentElement.style.setProperty('--flash-x', `${(m.cxNorm * 100).toFixed(2)}%`);
-  document.documentElement.style.setProperty('--flash-y', `${(m.cyNorm * 100).toFixed(2)}%`);
-  return m;
+  const cy = valid ? rect.top + rect.height * 0.5 : vh * 0.45;
+  const side = valid ? Math.min(rect.width, rect.height) : Math.min(vw, vh) * 0.56;
+  const pxPerSvgUnit = side / 240;
+  const radiusPx = Math.max(24, 92 * pxPerSvgUnit);
+  return { cx, cy, radiusPx };
 }
 
 function setAwakenedState(awakened: boolean): void {
   document.body.classList.toggle('is-awakened', awakened);
   container.classList.toggle('is-awakened', awakened);
-}
-
-/** 紋の白=墨マスク画像を生成する（生成が失敗してもタイムライン側は継続） */
-function buildCrestMask(params: KamonParams): Promise<HTMLCanvasElement | undefined> {
-  const maskBuilt = buildKamon(params, {
-    ink: '#ffffff',
-    stroke: '#ffffff',
-    paper: '#000000',
-    solidBg: true,
-  });
-  return renderCrestMask(maskBuilt.pureSvgString, 360).catch(() => undefined);
 }
 
 /** 紋の銘・属性バッジ・読み・紋籍・由来と属性テーマ色をUIへ反映する */
@@ -239,12 +190,12 @@ function setTexts(): void {
   storyEl.textContent = generated.originStory;
 }
 
-/** プレビュー用 SVG を描画してステージへ差し込む */
+/** プレビュー用クリーン SVG を描画してステージへ差し込む */
 function renderPreviewStage(current: State): SVGSVGElement {
   const colors = previewColors(current.inverted);
   const built = buildKamon(current.params, colors);
   current.generated = built;
-  const svg = createKamonSvgElement(built, colors);
+  const svg = createKamonSvgElement(built, colors, { includeGuides: false });
   container.classList.toggle('is-inverted', current.inverted);
   frame.classList.toggle('is-inverted', current.inverted);
   container.replaceChildren(svg);
@@ -255,11 +206,6 @@ function renderPreviewStage(current: State): SVGSVGElement {
 function applyElementFluidSettings(element: ElementSpec): void {
   auraState.acc = 0;
   auraState.cursor = 0;
-  auraState.sparkTimer = 0;
-  surgeState.active = false;
-  surgeState.elapsed = 0;
-  surgeState.waveAcc = 0;
-  surgeState.phase = 0;
   fxLayer?.clear();
   if (!fluid) return;
   fluid.clear();
@@ -271,30 +217,24 @@ function applyElementFluidSettings(element: ElementSpec): void {
   });
 }
 
-function fireClimaxSpectacle(current: State): void {
-  const m = syncFlashOrigin();
+/** montuzuri (`triggerKamonBurst`) そのままの完成後バーストを実行する */
+function fireMontsuzuriBurst(current: State): void {
+  const m = getStageMetrics();
   auraReady = true;
+  auraStartAtMs = performance.now() + 1100;
   setAwakenedState(true);
   if (fluid) {
-    startElementalClimaxSurge(fluid, current.generated.samplePoints, frame, current.element, surgeState);
+    triggerMontsuzuriBurst(fluid, current.generated.samplePoints, frame, current.element);
   }
   if (fxLayer) {
-    fxLayer.triggerElementalBurst(
-      m.cx,
-      m.cy,
-      m.radiusPx,
-      current.generated.samplePoints,
-      current.element,
-    );
+    fxLayer.triggerBurst(m.cx, m.cy, m.radiusPx, current.generated.samplePoints, current.element);
   }
 }
 
-async function draw(withCeremony: boolean): Promise<void> {
+function draw(withCeremony: boolean): void {
   if (!state) return;
   const current = state;
   const seq = ++drawSeq;
-  ink?.cancel();
-  ink = null;
   revealCtrl?.kill();
   revealCtrl = null;
   invertCtrl?.cancel();
@@ -302,96 +242,53 @@ async function draw(withCeremony: boolean): Promise<void> {
   stageInteractive?.stop();
 
   auraReady = false;
+  auraStartAtMs = 0;
   setAwakenedState(false);
   applyElementFluidSettings(current.element);
 
-  const animated = withCeremony && !reducedMotion();
+  const colors = previewColors(current.inverted);
+  current.generated = buildKamon(current.params, colors);
+  container.classList.toggle('is-inverted', current.inverted);
+  frame.classList.toggle('is-inverted', current.inverted);
 
-  let mask: HTMLCanvasElement | undefined;
-  let pendingMask: Promise<HTMLCanvasElement | undefined> | undefined;
-  let inkOk = false;
-
-  if (animated) {
-    pendingMask = buildCrestMask(current.params);
-    inkOk = warmInk(inkCanvas);
-    mask = await Promise.race([
-      pendingMask,
-      new Promise<undefined>((r) => setTimeout(() => r(undefined), GATE_MS)),
-    ]);
-    if (seq !== drawSeq) return;
-  }
-
-  renderPreviewStage(current);
   setTexts();
 
   const isFirstReveal = !revealed;
   revealed = true;
   revealResultContainer(result, stageEl, isFirstReveal);
-  syncFlashOrigin();
 
+  const animated = withCeremony && !reducedMotion();
   if (!animated) {
+    renderPreviewStage(current);
     resetRevealVisuals(revealEls);
     stageInteractive?.start();
     if (!reducedMotion()) {
       requestAnimationFrame(() => {
         if (seq === drawSeq && state) {
-          fireClimaxSpectacle(state);
+          fireMontsuzuriBurst(state);
         }
       });
     }
     return;
   }
 
-  const inkN = inkStrokeCount(current.params);
-  const startMs = 420;
-  const totalMs = brushDurationMs(inkN);
-  const writeStartMs = startMs + bloomDurationMs();
-  const climaxAt = startMs + totalMs;
-  const t0 = performance.now();
-
-  const inkRgb: [number, number, number] = current.inverted
-    ? [0xfb / 255, 0xf8 / 255, 0xee / 255]
-    : [0x21 / 255, 0x1c / 255, 0x14 / 255];
-  const inkThinRgb: [number, number, number] = current.inverted
-    ? [0xd4 / 255, 0xcc / 255, 0xba / 255]
-    : [0x45 / 255, 0x40 / 255, 0x34 / 255];
-
-  const startInk = (crest: HTMLCanvasElement): void => {
-    ink = playInkBurst(inkCanvas, {
-      seed: current.params.seed,
-      n: inkN,
-      startAt: t0 + startMs,
-      durationMs: totalMs + 420,
-      crest,
-      inkRgb,
-      inkThinRgb,
-    });
-  };
-
-  if (inkOk) {
-    if (mask) {
-      startInk(mask);
-    } else {
-      pendingMask?.then((late) => {
-        if (seq !== drawSeq || !late) return;
-        startInk(late);
-      });
-    }
-  }
-
-  revealCtrl = createRevealTimeline(revealEls, {
-    writeStartMs,
-    climaxAtMs: climaxAt,
-    inkAvailable: inkOk,
-    seed: current.params.seed,
-    n: current.params.symmetry,
-    burstColors: current.element.burstColors,
-    onClimax: () => {
+  revealCtrl = startCrestRevealRitual(revealEls, {
+    generated: current.generated,
+    colors,
+    strokeWidth: current.params.strokeWidth,
+    onPenPoint: ({ nx, ny, screenX, screenY, vx, vy, tipIndex }) => {
       if (seq !== drawSeq || !state) return;
-      fireClimaxSpectacle(state);
+      const col = tipIndex % 2 === 0 ? state.element.primaryRgb : state.element.secondaryRgb;
+      fluid?.splat(nx, ny, vx, vy, col[0], col[1], col[2], 0.015, 0.55);
+      fxLayer?.addPointerSpark(screenX, screenY, vx * 0.5, vy * 0.5, state.element);
+    },
+    onBurst: () => {
+      if (seq !== drawSeq || !state) return;
+      fireMontsuzuriBurst(state);
     },
     onFoilReady: () => {
       if (seq === drawSeq) {
+        revealCtrl = null;
         stageInteractive?.start();
       }
     },
@@ -415,7 +312,7 @@ function generate(rawName: string, withCeremony = true): void {
   state = { name, params, element, generated, inverted };
 
   input.blur();
-  void draw(withCeremony);
+  draw(withCeremony);
 
   const url = new URL(location.href);
   url.searchParams.set('n', name);
@@ -437,7 +334,7 @@ saveBtn.addEventListener('click', () => {
   if (!state) return;
   const colors = purePngColors(state.inverted);
   const pureBuilt = buildKamon(state.params, colors);
-  const pureSvg = createKamonSvgElement(pureBuilt, colors);
+  const pureSvg = createKamonSvgElement(pureBuilt, colors, { includeGuides: false });
   exportPng(pureSvg, `kamon-${state.name}.png`)
     .then(() => {
       showToast(toastEl, '純粋PNGを保存しました');
@@ -454,7 +351,7 @@ saveSvgBtn.addEventListener('click', () => {
   try {
     const colors = pureSvgColors(state.inverted);
     const pureBuilt = buildKamon(state.params, colors);
-    const pureSvg = createKamonSvgElement(pureBuilt, colors);
+    const pureSvg = createKamonSvgElement(pureBuilt, colors, { includeGuides: false });
     exportSvg(pureSvg, `kamon-${state.name}.svg`);
     showToast(toastEl, '純粋SVGを保存しました');
   } catch (err) {
@@ -477,8 +374,6 @@ shareBtn.addEventListener('click', () => {
 invertBtn.addEventListener('click', () => {
   if (!state) return;
   ++drawSeq;
-  ink?.cancel();
-  ink = null;
   revealCtrl?.kill();
   revealCtrl = null;
   invertCtrl?.cancel();
@@ -487,6 +382,8 @@ invertBtn.addEventListener('click', () => {
 
   state.inverted = !state.inverted;
   invertBtn.setAttribute('aria-pressed', String(state.inverted));
+  auraReady = false;
+  setAwakenedState(false);
   const current = state;
 
   invertCtrl = playInvertFlip(
@@ -497,8 +394,6 @@ invertBtn.addEventListener('click', () => {
       setTexts();
       result.hidden = false;
       revealed = true;
-      auraReady = true;
-      setAwakenedState(true);
       resetRevealVisuals(revealEls);
     },
     () => {
@@ -506,25 +401,13 @@ invertBtn.addEventListener('click', () => {
       stageInteractive?.start();
       stageInteractive?.sweepFoil();
       if (!reducedMotion()) {
-        const m = syncFlashOrigin();
-        if (fluid) {
-          burstElementalContour(fluid, current.generated.samplePoints, frame, current.element);
-        }
-        if (fxLayer) {
-          fxLayer.triggerElementalBurst(
-            m.cx,
-            m.cy,
-            m.radiusPx,
-            current.generated.samplePoints,
-            current.element,
-          );
-        }
+        fireMontsuzuriBurst(current);
       }
     },
   );
 });
 
-/* ---------------- 背面属性流体 + 全画面FX メインループ ---------------- */
+/* ---------------- 背面流体 + FX メインループ ---------------- */
 
 function initVisualLayers(): void {
   fluid = new FluidSimulation(fluidCanvas);
@@ -552,17 +435,8 @@ function initVisualLayers(): void {
       lastFrameMs = nowMs;
       const timeSec = nowMs / 1000;
 
-      if (state && auraReady && !reducedMotion()) {
-        const m = getStageMetrics();
-        const surgeRender = stepElementalClimaxSurge(
-          fluid,
-          state.generated.samplePoints,
-          frame,
-          state.element,
-          dt,
-          surgeState,
-        );
-        if (!surgeState.active || surgeState.elapsed >= surgeState.duration) {
+      if (state && !reducedMotion()) {
+        if (auraReady && nowMs >= auraStartAtMs) {
           breatheElementalAura(
             fluid,
             state.generated.samplePoints,
@@ -572,29 +446,13 @@ function initVisualLayers(): void {
             timeSec,
             auraState,
           );
-          fxLayer?.emitElementalAmbient(
-            m.cx,
-            m.cy,
-            m.radiusPx,
-            state.generated.samplePoints,
-            state.element,
-            dt,
-            timeSec,
-          );
         }
         fluid.step(dt, timeSec);
         fluid.render(timeSec, {
-          primaryRgb: state.element.primaryRgb,
-          secondaryRgb: state.element.secondaryRgb,
           highlightRgb: state.element.highlightRgb,
-          atmosphereRgb: state.element.atmosphereRgb,
-          elementMode: state.element.modeIndex,
-          awaken: surgeRender.awaken,
-          flash: surgeRender.flash,
-          stageCenter: [m.cxNorm, m.cyNorm],
-          bloomIntensity: surgeRender.bloomIntensity,
-          opacityGain: surgeRender.opacityGain,
-          bloom: surgeRender.bloomIntensity > 0.005,
+          bloomIntensity: state.element.bloomIntensity,
+          opacityGain: state.element.opacityGain,
+          bloom: state.element.bloomIntensity > 0.005,
         });
         fxLayer?.step(dt);
         fxLayer?.render(timeSec);
@@ -606,19 +464,6 @@ function initVisualLayers(): void {
   };
 
   requestAnimationFrame(frameLoop);
-}
-
-/** 初回生成前に墨筆用 WebGL パイプラインを空打ちして引っかかりをなくす */
-function scheduleWarm(): void {
-  const warm = (): void => {
-    warmInk(inkCanvas);
-  };
-  const idle = (window as unknown as {
-    requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void;
-  }).requestIdleCallback;
-  if (idle) idle(warm, { timeout: 300 });
-  else setTimeout(warm, 200);
-  input.addEventListener('focus', () => setTimeout(warm, 0), { once: true });
 }
 
 /* デバッグギャラリー: ?debug=gallery で全紋様・属性のサンプルを一覧表示 */
@@ -639,7 +484,7 @@ function renderGallery(): void {
     const elem = ELEMENTS[params.element];
     const generated = buildKamon(params, colors);
     const fig = document.createElement('figure');
-    fig.appendChild(createKamonSvgElement(generated, colors));
+    fig.appendChild(createKamonSvgElement(generated, colors, { includeGuides: false }));
 
     const cap = document.createElement('figcaption');
     cap.textContent = `${n} — ${generated.crestName}`;
@@ -658,7 +503,6 @@ const query = new URLSearchParams(location.search);
 if (query.get('debug') === 'gallery') {
   fluidCanvas.hidden = true;
   fxCanvas.hidden = true;
-  climaxFlashEl.hidden = true;
   renderGallery();
 } else {
   inputMotion = setupInputMotion(input, inputWrap, inputLineActive);
@@ -666,7 +510,6 @@ if (query.get('debug') === 'gallery') {
   setupActionButtons([saveBtn, saveSvgBtn, shareBtn, invertBtn]);
   stageInteractive = createStageInteractive(frame, stageRingEl, shineEl);
   initVisualLayers();
-  scheduleWarm();
 
   const initial = query.get('n');
   playPageEntrance(

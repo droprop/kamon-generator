@@ -19,20 +19,13 @@ export interface FluidSettings {
 
 export interface FluidRenderOptions {
   highlightRgb?: Rgb01;
-  primaryRgb?: Rgb01;
-  secondaryRgb?: Rgb01;
-  atmosphereRgb?: Rgb01;
-  elementMode?: number;
-  awaken?: number;
-  flash?: number;
-  stageCenter?: [number, number];
   bloomIntensity?: number;
   opacityGain?: number;
   bloom?: boolean;
 }
 
-const MAX_SIM_VEL_TEXELS = 1100.0;
-const MAX_DYE_CHANNEL = 3.2;
+const MAX_SIM_VEL_TEXELS = 800.0;
+const MAX_DYE_CHANNEL = 2.6;
 const JACOBI_ITERATIONS = 18;
 const SIM_BASE_RES = 224;
 const DYE_MAX_SHORT_SIDE = 768;
@@ -285,7 +278,7 @@ void main() {
   fragColor = vec4(max(sum, vec3(0.0)), 1.0);
 }`;
 
-// 和紙の明るい地色に対して透明顔料のモワモワ(色料 + ブルーム + 属性別全画面演出 + クライマックス閃光)を描く
+// 和紙の明るい地色に対して純粋な透明流体（染料 + 1/4・1/8ブルーム + 微細ビネット）を描く
 const FS_DISPLAY = `#version 300 es
 precision highp float;
 precision highp sampler2D;
@@ -293,19 +286,10 @@ in vec2 vUv;
 uniform sampler2D uDyeTex;
 uniform sampler2D uBloomQuarter;
 uniform sampler2D uBloomEighth;
-uniform sampler2D uVelocityTex;
-uniform vec3 uPrimaryRgb;
-uniform vec3 uSecondaryRgb;
 uniform vec3 uHighlightRgb;
-uniform vec3 uAtmosphereRgb;
 uniform float uBloomIntensity;
 uniform float uOpacityGain;
 uniform float uAspect;
-uniform float uTime;
-uniform float uAwaken;
-uniform float uFlash;
-uniform float uElementMode;
-uniform vec2 uStageCenter;
 out vec4 fragColor;
 
 float hash21(vec2 p) {
@@ -340,94 +324,30 @@ float fbm(vec2 p) {
 void main() {
   float safeAspect = max(uAspect, 0.1);
   vec2 aspectUv = vec2(vUv.x * safeAspect, vUv.y);
-  vec2 vel = texture(uVelocityTex, vUv).xy;
   vec3 dye = max(texture(uDyeTex, vUv).rgb, vec3(0.0));
   vec3 b4 = max(texture(uBloomQuarter, vUv).rgb, vec3(0.0));
   vec3 b8 = max(texture(uBloomEighth, vUv).rgb, vec3(0.0));
 
-  float awaken = clamp(uAwaken, 0.0, 1.0);
-  float flash = clamp(uFlash, 0.0, 1.0);
-
-  vec3 bloom = (b4 * 0.72 + b8 * 0.62) * max(uBloomIntensity, 0.0);
+  vec3 bloom = (b4 * 0.68 + b8 * 0.54) * max(uBloomIntensity, 0.0);
   vec3 totalDye = dye + bloom;
   float conc = max(totalDye.r, max(totalDye.g, totalDye.b));
-  if (conc < 0.0005 && awaken < 0.001 && flash < 0.001) {
+  if (conc < 0.0005) {
     fragColor = vec4(0.0);
     return;
   }
 
-  vec2 toStage = (vUv - uStageCenter) * vec2(safeAspect, 1.0);
-  float stageDist = length(toStage);
+  vec3 hue = totalDye / conc;
+  float coreMix = smoothstep(0.42, 1.85, conc) * 0.42;
+  vec3 dyeCol = mix(hue, uHighlightRgb, coreMix);
+  float fiber = 0.90 + 0.10 * fbm(aspectUv * 18.0);
+  dyeCol = clamp(dyeCol * (0.94 + 0.06 * fiber), 0.0, 1.0);
+
   vec2 cornerCentered = (vUv - vec2(0.5)) * vec2(max(uAspect, 1.0), max(1.0 / safeAspect, 1.0));
   float radialEdge = length(cornerCentered);
-  float outerFrame = smoothstep(0.18, 0.88, radialEdge);
-  float rimCorona = exp(-pow(max(stageDist - 0.17, 0.0), 2.0) * 16.0);
+  float dyeAlpha = (1.0 - exp(-conc * uOpacityGain)) * 0.90;
+  dyeAlpha *= 1.0 - 0.16 * smoothstep(0.75, 1.45, radialEdge);
 
-  vec3 atmRgb = uAtmosphereRgb;
-  float atmAlpha = 0.0;
-
-  if (awaken > 0.001) {
-    if (uElementMode < 0.5) {
-      // 炎: 立ち昇る熱気fBm + 外周紅蓮の揺らぎ + 紋縁コロナ
-      vec2 heatUv = aspectUv + vel * 0.00022;
-      float heat = fbm(vec2(heatUv.x * 3.8, heatUv.y * 2.8 - uTime * 0.58));
-      float bottomLift = pow(clamp(1.0 - vUv.y, 0.0, 1.0), 1.45);
-      atmRgb = mix(uAtmosphereRgb, uSecondaryRgb, clamp(heat * 0.7 + rimCorona * 0.45, 0.0, 1.0));
-      atmAlpha = (outerFrame * (0.14 + 0.12 * heat) + bottomLift * heat * 0.12 + rimCorona * 0.18) * awaken;
-    } else if (uElementMode < 1.5) {
-      // 雷: 紫電の外周気配 + 放射電撃コロナ
-      float ang = atan(toStage.y, toStage.x + 0.00001);
-      float arc = pow(clamp(abs(sin(ang * 7.0 + uTime * 4.5 + fbm(toStage * 6.0 + uTime * 0.9) * 4.0)), 0.0, 1.0), 6.0);
-      float arcBand = arc * exp(-abs(stageDist - 0.24) * 7.5);
-      atmRgb = mix(uAtmosphereRgb, uHighlightRgb, clamp(arcBand * 0.85, 0.0, 1.0));
-      atmAlpha = (outerFrame * 0.20 + arcBand * 0.26 + rimCorona * 0.14) * awaken;
-    } else if (uElementMode < 2.5) {
-      // 水: 速度場で揺らぐ水中コースティクス光条 + 蒼海オーラ
-      vec2 ref = aspectUv + vel * 0.00025;
-      float r1 = sin(ref.x * 7.2 + ref.y * 2.6 - uTime * 0.72 + fbm(ref * 2.6 + uTime * 0.18) * 3.0);
-      float r2 = sin(ref.x * 11.4 + ref.y * 4.0 - uTime * 0.96 + fbm(ref * 3.8 - uTime * 0.14) * 2.4);
-      float shafts = pow(clamp(r1 * 0.5 + 0.5, 0.0, 1.0), 3.6) * 0.65 +
-                     pow(clamp(r2 * 0.5 + 0.5, 0.0, 1.0), 5.0) * 0.45;
-      float fine = pow(clamp(1.0 - abs(noise2(ref * 8.5 + vec2(uTime * 0.28, -uTime * 0.22)) * 2.0 - 1.0), 0.0, 1.0), 3.0);
-      atmRgb = mix(uAtmosphereRgb, uHighlightRgb, clamp(shafts * 0.52 + fine * 0.35, 0.0, 1.0));
-      atmAlpha = (outerFrame * 0.18 + shafts * 0.12 + fine * 0.07 + rimCorona * 0.15) * awaken;
-    } else if (uElementMode < 3.5) {
-      // 風: 斜めに抜ける翠風リボン + 爽風オーラ
-      vec2 windUv = aspectUv + vel * 0.0002;
-      float ribbon = pow(clamp(sin((windUv.x * 4.2 - windUv.y * 2.6) * 2.1 - uTime * 1.45 + fbm(windUv * 3.2 + uTime * 0.24) * 3.0) * 0.5 + 0.5, 0.0, 1.0), 4.0);
-      atmRgb = mix(uAtmosphereRgb, uHighlightRgb, clamp(ribbon * 0.55 + rimCorona * 0.35, 0.0, 1.0));
-      atmAlpha = (outerFrame * 0.16 + ribbon * 0.14 + rimCorona * 0.15) * awaken;
-    } else {
-      // 花: 柔らかな祝祭光芒（サンビーム） + 花霞オーラ
-      float ang = atan(toStage.y, toStage.x + 0.00001);
-      float beams = pow(clamp(cos(ang * 6.0 - uTime * 0.36 + fbm(toStage * 2.8) * 1.8) * 0.5 + 0.5, 0.0, 1.0), 3.2);
-      atmRgb = mix(uAtmosphereRgb, uSecondaryRgb, clamp(beams * 0.6 + rimCorona * 0.4, 0.0, 1.0));
-      atmAlpha = (outerFrame * 0.15 + beams * (0.10 + 0.08 * outerFrame) + rimCorona * 0.18) * awaken;
-    }
-  }
-
-  float dyeAlpha = 0.0;
-  vec3 dyeCol = uPrimaryRgb;
-  if (conc >= 0.0005) {
-    vec3 hue = totalDye / conc;
-    float coreMix = smoothstep(0.38, 1.75, conc) * 0.48;
-    dyeCol = mix(hue, uHighlightRgb, coreMix);
-    float fiber = 0.90 + 0.10 * fbm(aspectUv * 18.0);
-    dyeCol = clamp(dyeCol * (0.94 + 0.06 * fiber), 0.0, 1.0);
-    dyeAlpha = (1.0 - exp(-conc * uOpacityGain)) * 0.90;
-    dyeAlpha *= 1.0 - 0.18 * smoothstep(0.75, 1.45, radialEdge);
-  }
-
-  float shockR = (1.0 - flash) * 0.72 + 0.14;
-  float shockRing = exp(-pow((stageDist - shockR) / 0.055, 2.0)) * flash;
-  float flashGlow = exp(-stageDist * stageDist * 6.2) * flash;
-
-  vec3 baseCol = mix(atmRgb, dyeCol, clamp(dyeAlpha * 1.15, 0.0, 1.0));
-  vec3 flashCol = mix(uSecondaryRgb, uHighlightRgb, 0.68);
-  vec3 outCol = clamp(mix(baseCol, flashCol, clamp(shockRing * 0.8 + flashGlow * 0.55, 0.0, 0.9)), 0.0, 1.0);
-  float outAlpha = clamp(max(dyeAlpha, atmAlpha) + (shockRing * 0.5 + flashGlow * 0.42), 0.0, 0.96);
-
-  fragColor = vec4(outCol * outAlpha, outAlpha);
+  fragColor = vec4(dyeCol * dyeAlpha, dyeAlpha);
 }`;
 
 /* ---------------- WebGL2 ヘルパー・フォーマット検証 ---------------- */
@@ -628,13 +548,6 @@ function probeWebGL2FloatSupport(): boolean {
 
 interface ResolvedRenderConfig {
   highlightRgb: Rgb01;
-  primaryRgb: Rgb01;
-  secondaryRgb: Rgb01;
-  atmosphereRgb: Rgb01;
-  elementMode: number;
-  awaken: number;
-  flash: number;
-  stageCenter: [number, number];
   bloomIntensity: number;
   opacityGain: number;
 }
@@ -947,24 +860,6 @@ class Canvas2DFluidBackend {
       ctx.clearRect(0, 0, cw, ch);
     }
 
-    // Canvas2Dフォールバックでも覚醒後オーラ・フラッシュを発色させる
-    if (cfg.awaken > 0.01 && typeof ctx.createRadialGradient === 'function' && typeof ctx.fillRect === 'function') {
-      const scx = cfg.stageCenter[0] * cw;
-      const scy = cfg.stageCenter[1] * ch;
-      const maxR = Math.hypot(cw, ch) * 0.65;
-      const ar = Math.round(clamp(cfg.atmosphereRgb[0], 0, 1) * 255);
-      const ag = Math.round(clamp(cfg.atmosphereRgb[1], 0, 1) * 255);
-      const ab = Math.round(clamp(cfg.atmosphereRgb[2], 0, 1) * 255);
-      const grad = ctx.createRadialGradient(scx, scy, maxR * 0.14, scx, scy, maxR);
-      grad.addColorStop(0, `rgba(${ar},${ag},${ab},${(0.14 * cfg.awaken).toFixed(3)})`);
-      grad.addColorStop(0.55, `rgba(${ar},${ag},${ab},${(0.08 * cfg.awaken).toFixed(3)})`);
-      grad.addColorStop(1, `rgba(${ar},${ag},${ab},${(0.22 * cfg.awaken).toFixed(3)})`);
-      ctx.save?.();
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, cw, ch);
-      ctx.restore?.();
-    }
-
     if (this.offImg && this.offCtx && this.offCanvas) {
       const data = this.offImg.data;
       const len = this.gridW * this.gridH;
@@ -982,11 +877,11 @@ class Canvas2DFluidBackend {
           data[p + 3] = 0;
           continue;
         }
-        const coreMix = clamp((conc - 0.38) / 1.35, 0, 1) * 0.48;
+        const coreMix = clamp((conc - 0.42) / 1.4, 0, 1) * 0.42;
         const cr = lerp(r / conc, hi[0], coreMix);
         const cg = lerp(g / conc, hi[1], coreMix);
         const cb = lerp(b / conc, hi[2], coreMix);
-        const alpha = clamp((1.0 - Math.exp(-conc * cfg.opacityGain)) * 0.88, 0, 0.94);
+        const alpha = clamp((1.0 - Math.exp(-conc * cfg.opacityGain)) * 0.88, 0, 0.92);
         data[p] = Math.round(clamp(cr, 0, 1) * 255);
         data[p + 1] = Math.round(clamp(cg, 0, 1) * 255);
         data[p + 2] = Math.round(clamp(cb, 0, 1) * 255);
@@ -1004,23 +899,6 @@ class Canvas2DFluidBackend {
         ctx.drawImage(this.offCanvas, -cw * 0.018, -ch * 0.018, cw * 1.036, ch * 1.036);
       }
       ctx.restore();
-    }
-
-    if (cfg.flash > 0.01 && typeof ctx.createRadialGradient === 'function' && typeof ctx.fillRect === 'function') {
-      const scx = cfg.stageCenter[0] * cw;
-      const scy = cfg.stageCenter[1] * ch;
-      const maxR = Math.hypot(cw, ch) * 0.48;
-      const hr = Math.round(clamp(cfg.highlightRgb[0], 0, 1) * 255);
-      const hg = Math.round(clamp(cfg.highlightRgb[1], 0, 1) * 255);
-      const hb = Math.round(clamp(cfg.highlightRgb[2], 0, 1) * 255);
-      const fGrad = ctx.createRadialGradient(scx, scy, 0, scx, scy, maxR);
-      fGrad.addColorStop(0, `rgba(255,252,238,${(0.45 * cfg.flash).toFixed(3)})`);
-      fGrad.addColorStop(0.4, `rgba(${hr},${hg},${hb},${(0.28 * cfg.flash).toFixed(3)})`);
-      fGrad.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.save?.();
-      ctx.fillStyle = fGrad;
-      ctx.fillRect(0, 0, cw, ch);
-      ctx.restore?.();
     }
   }
 }
@@ -1575,7 +1453,7 @@ export class FluidSimulation {
     const aspectX = this.width / refDim;
     const aspectY = this.height / refDim;
 
-    const velScale = 0.78 * clamp(safeIntensity, 0.05, 2.8);
+    const velScale = 0.55 * clamp(safeIntensity, 0.05, 1.8);
     const vxSim = (safeVx / Math.max(1, this.width)) * this.simWidth * velScale;
     const vySim = (-safeVy / Math.max(1, this.height)) * this.simHeight * velScale;
 
@@ -1592,7 +1470,7 @@ export class FluidSimulation {
     this.blit(this.fbos.velocity.write);
     this.fbos.velocity.swap();
 
-    const dyeGain = 0.72 * safeIntensity;
+    const dyeGain = 0.65 * safeIntensity;
     gl.uniform1i(prog.uniforms.uTarget, this.fbos.dye.read.attach(0));
     gl.uniform3f(prog.uniforms.uSplatValue, safeR * dyeGain, safeG * dyeGain, safeB * dyeGain);
     gl.uniform1f(prog.uniforms.uIsVelocity, 0.0);
@@ -1701,16 +1579,8 @@ export class FluidSimulation {
       opts.bloomIntensity !== undefined && Number.isFinite(opts.bloomIntensity)
         ? opts.bloomIntensity
         : this.settings.bloomIntensity;
-    const sc = opts.stageCenter ?? [0.5, 0.45];
     return {
       highlightRgb: opts.highlightRgb ?? [1.0, 0.85, 0.45],
-      primaryRgb: opts.primaryRgb ?? [0.85, 0.25, 0.12],
-      secondaryRgb: opts.secondaryRgb ?? [0.95, 0.6, 0.2],
-      atmosphereRgb: opts.atmosphereRgb ?? [0.8, 0.28, 0.14],
-      elementMode: opts.elementMode !== undefined && Number.isFinite(opts.elementMode) ? opts.elementMode : 0,
-      awaken: opts.awaken !== undefined && Number.isFinite(opts.awaken) ? clamp(opts.awaken, 0, 1) : 0,
-      flash: opts.flash !== undefined && Number.isFinite(opts.flash) ? clamp(opts.flash, 0, 1) : 0,
-      stageCenter: [clamp(sc[0], 0.05, 0.95), clamp(sc[1], 0.05, 0.95)],
       bloomIntensity: bloomEnabled ? clamp(rawBloom, 0, 3.0) : 0.0,
       opacityGain:
         opts.opacityGain !== undefined && Number.isFinite(opts.opacityGain)
@@ -1720,6 +1590,7 @@ export class FluidSimulation {
   }
 
   render(timeSec: number, options?: FluidRenderOptions): void {
+    void timeSec;
     if (!this.initialized || this.contextLost) return;
     const cfg = this.resolveRenderConfig(options);
 
@@ -1770,39 +1641,15 @@ export class FluidSimulation {
     gl.uniform1i(p.display.uniforms.uDyeTex, f.dye.read.attach(0));
     gl.uniform1i(p.display.uniforms.uBloomQuarter, f.bloomQuarter.attach(1));
     gl.uniform1i(p.display.uniforms.uBloomEighth, f.bloomEighth.attach(2));
-    gl.uniform1i(p.display.uniforms.uVelocityTex, f.velocity.read.attach(3));
-    gl.uniform3f(
-      p.display.uniforms.uPrimaryRgb,
-      cfg.primaryRgb[0],
-      cfg.primaryRgb[1],
-      cfg.primaryRgb[2],
-    );
-    gl.uniform3f(
-      p.display.uniforms.uSecondaryRgb,
-      cfg.secondaryRgb[0],
-      cfg.secondaryRgb[1],
-      cfg.secondaryRgb[2],
-    );
     gl.uniform3f(
       p.display.uniforms.uHighlightRgb,
       cfg.highlightRgb[0],
       cfg.highlightRgb[1],
       cfg.highlightRgb[2],
     );
-    gl.uniform3f(
-      p.display.uniforms.uAtmosphereRgb,
-      cfg.atmosphereRgb[0],
-      cfg.atmosphereRgb[1],
-      cfg.atmosphereRgb[2],
-    );
     gl.uniform1f(p.display.uniforms.uBloomIntensity, cfg.bloomIntensity);
     gl.uniform1f(p.display.uniforms.uOpacityGain, cfg.opacityGain);
     gl.uniform1f(p.display.uniforms.uAspect, aspect);
-    gl.uniform1f(p.display.uniforms.uTime, Number.isFinite(timeSec) ? timeSec : 0);
-    gl.uniform1f(p.display.uniforms.uAwaken, cfg.awaken);
-    gl.uniform1f(p.display.uniforms.uFlash, cfg.flash);
-    gl.uniform1f(p.display.uniforms.uElementMode, cfg.elementMode);
-    gl.uniform2f(p.display.uniforms.uStageCenter, cfg.stageCenter[0], 1.0 - cfg.stageCenter[1]);
     this.blit(null);
   }
 
@@ -1878,7 +1725,7 @@ export class FluidSimulation {
   }
 }
 
-/* ---------------- 属性別・紋の背面オーラ(モワモワ)連動 ---------------- */
+/* ---------------- montuzuri準拠 完成後バースト & 属性別・背面輪郭揺らぎ ---------------- */
 
 interface MappedContourPoint {
   nx: number;
@@ -1887,369 +1734,111 @@ interface MappedContourPoint {
   outY: number;
 }
 
-function mapSamplePoint(
-  pt: SamplePoint,
-  frameEl: HTMLElement,
-  radialScale = 1.0,
-): MappedContourPoint {
+function getStageViewportMetrics(frameEl: HTMLElement): {
+  viewW: number;
+  viewH: number;
+  cx: number;
+  cy: number;
+  radiusPx: number;
+  pxPerSvgUnit: number;
+  cxNorm: number;
+  cyNorm: number;
+} {
   const winW = typeof window !== 'undefined' ? window.innerWidth : 0;
   const winH = typeof window !== 'undefined' ? window.innerHeight : 0;
   const docEl = typeof document !== 'undefined' ? document.documentElement : null;
   const viewW = Math.max(1, winW || docEl?.clientWidth || 800);
   const viewH = Math.max(1, winH || docEl?.clientHeight || 600);
   const rect = frameEl.getBoundingClientRect();
-  const cx = rect.width > 4 ? rect.left + rect.width * 0.5 : viewW * 0.5;
-  const cy = rect.height > 4 ? rect.top + rect.height * 0.5 : viewH * 0.5;
-  const scalePx = (Math.min(rect.width, rect.height) || 260) / 240;
-
-  const px = cx + pt.x * scalePx * radialScale;
-  const py = cy + pt.y * scalePx * radialScale;
+  const valid = rect.width > 4 && rect.height > 4;
+  const cx = valid ? rect.left + rect.width * 0.5 : viewW * 0.5;
+  const cy = valid ? rect.top + rect.height * 0.5 : viewH * 0.45;
+  const side = valid ? Math.min(rect.width, rect.height) : Math.min(viewW, viewH) * 0.56;
+  const pxPerSvgUnit = side / 240;
+  const radiusPx = Math.max(24, 92 * pxPerSvgUnit);
   return {
-    nx: clamp(px / viewW, 0.02, 0.98),
-    ny: clamp(py / viewH, 0.02, 0.98),
-    outX: pt.nx,
-    outY: pt.ny,
+    viewW,
+    viewH,
+    cx,
+    cy,
+    radiusPx,
+    pxPerSvgUnit,
+    cxNorm: clamp(cx / viewW, 0.01, 0.99),
+    cyNorm: clamp(cy / viewH, 0.01, 0.99),
   };
 }
 
-/** 属性ごとの指向性を持った単発コンターバースト速度・色算出 */
-function computeElementBurstMotion(
-  mp: MappedContourPoint,
-  element: ElementSpec,
-  index: number,
-  speedMul = 1.0,
-): { vx: number; vy: number; radius: number; intensity: number; color: Rgb01 } {
-  const color =
-    index % 6 === 0
-      ? element.highlightRgb
-      : index % 2 === 0
-        ? element.secondaryRgb
-        : element.primaryRgb;
-
-  if (element.id === 'fire') {
-    const speed = rand(460, 820) * speedMul;
-    const swirl = rand(-150, 150) * speedMul;
-    return {
-      vx: mp.outX * speed - mp.outY * swirl,
-      vy: mp.outY * speed + mp.outX * swirl - rand(190, 340) * speedMul,
-      radius: 0.032,
-      intensity: 1.08,
-      color,
-    };
-  }
-  if (element.id === 'thunder') {
-    const speed = rand(620, 1080) * speedMul;
-    const sign = index % 2 === 0 ? 1 : -1;
-    const swirl = sign * rand(220, 400) * speedMul;
-    return {
-      vx: mp.outX * speed - mp.outY * swirl,
-      vy: mp.outY * speed + mp.outX * swirl,
-      radius: 0.028,
-      intensity: 1.15,
-      color,
-    };
-  }
-  if (element.id === 'water') {
-    const speed = rand(360, 620) * speedMul;
-    const swirl = rand(240, 390) * speedMul;
-    return {
-      vx: mp.outX * speed - mp.outY * swirl,
-      vy: mp.outY * speed + mp.outX * swirl,
-      radius: 0.035,
-      intensity: 1.0,
-      color,
-    };
-  }
-  if (element.id === 'wind') {
-    const speed = rand(420, 720) * speedMul;
-    return {
-      vx: mp.outX * speed + rand(170, 320) * speedMul,
-      vy: mp.outY * speed - rand(110, 240) * speedMul,
-      radius: 0.034,
-      intensity: 0.98,
-      color,
-    };
-  }
-  // blossom
-  const speed = rand(320, 560) * speedMul;
-  const swirl = rand(140, 260) * speedMul;
-  return {
-    vx: mp.outX * speed - mp.outY * swirl,
-    vy: mp.outY * speed + mp.outX * swirl - rand(70, 160) * speedMul,
-    radius: 0.036,
-    intensity: 0.98,
-    color,
-  };
-}
-
-/** 家紋の輪郭サンプル点から複数点を選び、属性別の初動バーストを注入する */
-export function burstElementalContour(
-  fluid: FluidSimulation,
-  samplePoints: SamplePoint[],
+function mapSamplePoint(
+  pt: SamplePoint,
   frameEl: HTMLElement,
-  element: ElementSpec,
-  count = 24,
-): void {
-  if (samplePoints.length === 0) return;
-
-  const chosenCount = Math.min(count, samplePoints.length);
-  const pool = samplePoints.slice();
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    const t = pool[i];
-    pool[i] = pool[j];
-    pool[j] = t;
-  }
-
-  for (let i = 0; i < chosenCount; i++) {
-    const mp = mapSamplePoint(pool[i], frameEl, 1.12);
-    const burst = computeElementBurstMotion(mp, element, i, 1.0);
-    fluid.splat(
-      mp.nx,
-      mp.ny,
-      burst.vx,
-      burst.vy,
-      burst.color[0],
-      burst.color[1],
-      burst.color[2],
-      burst.radius,
-      burst.intensity,
-    );
-  }
-}
-
-export interface ClimaxSurgeState {
-  active: boolean;
-  elapsed: number;
-  duration: number;
-  waveAcc: number;
-  phase: number;
-}
-
-/** 完成瞬間の二段サージ（パーン！ぶわっと全周大解放 → ぐあっと属性渦潮流）の状態を生成する */
-export function createClimaxSurgeState(): ClimaxSurgeState {
-  return { active: false, elapsed: 0, duration: 0.62, waveAcc: 0, phase: 0 };
+  radialScale = 1.0,
+): MappedContourPoint {
+  const m = getStageViewportMetrics(frameEl);
+  const px = m.cx + pt.x * m.pxPerSvgUnit * radialScale;
+  const py = m.cy + pt.y * m.pxPerSvgUnit * radialScale;
+  return {
+    nx: clamp(px / m.viewW, 0.01, 0.99),
+    ny: clamp(py / m.viewH, 0.01, 0.99),
+    outX: Number.isFinite(pt.nx) ? pt.nx : Math.cos(Math.atan2(pt.y, pt.x)),
+    outY: Number.isFinite(pt.ny) ? pt.ny : Math.sin(Math.atan2(pt.y, pt.x)),
+  };
 }
 
 /**
- * 紋が完成した瞬間に発動する二段 WebGL2 サージの起点（第1波「パーン！ぶわっと」全周大開放）。
- * 和紙ベール外縁（radialScale 1.14）32点＋外殻衝撃ジェット12点から画面全体へ勢いよく色彩を放つ。
+ * montuzuri (`triggerKamonBurst`) そのままの完成後バーストを背面 WebGL2 流体へ注入する。
+ * 輪郭サンプルから最大16点を選び、渦を伴う外向きジェットを放つ。
  */
-export function startElementalClimaxSurge(
+export function triggerMontsuzuriBurst(
   fluid: FluidSimulation,
   samplePoints: SamplePoint[],
   frameEl: HTMLElement,
   element: ElementSpec,
-  surgeState: ClimaxSurgeState,
 ): void {
-  if (samplePoints.length === 0) return;
+  const m = getStageViewportMetrics(frameEl);
 
-  const count = Math.min(32, samplePoints.length);
-  for (let i = 0; i < count; i++) {
-    const idx = Math.floor((i * samplePoints.length) / count);
-    const mp = mapSamplePoint(samplePoints[idx], frameEl, 1.14);
-    const radialSpeed = rand(1350, 2350);
-    const color =
-      i % 5 === 0
-        ? element.highlightRgb
-        : i % 2 === 0
-          ? element.secondaryRgb
-          : element.primaryRgb;
-
-    let biasVx = 0;
-    let biasVy = 0;
-    if (element.id === 'fire') {
-      biasVy = -rand(260, 460);
-    } else if (element.id === 'thunder') {
-      const sign = i % 2 === 0 ? 1 : -1;
-      biasVx = -mp.outY * sign * rand(380, 620);
-      biasVy = mp.outX * sign * rand(380, 620);
-    } else if (element.id === 'water') {
-      biasVx = -mp.outY * rand(340, 560);
-      biasVy = mp.outX * rand(340, 560);
-    } else if (element.id === 'wind') {
-      biasVx = rand(300, 520);
-      biasVy = -rand(160, 320);
-    } else {
-      biasVy = -rand(110, 240);
+  if (samplePoints.length > 0) {
+    const step = Math.max(1, Math.floor(samplePoints.length / 16));
+    for (let i = 0; i < samplePoints.length; i += step) {
+      const pt = samplePoints[i];
+      if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) continue;
+      const px = m.cx + pt.x * m.pxPerSvgUnit;
+      const py = m.cy + pt.y * m.pxPerSvgUnit;
+      const nx = clamp(px / m.viewW, 0.01, 0.99);
+      const ny = clamp(py / m.viewH, 0.01, 0.99);
+      const outX = Number.isFinite(pt.nx) ? pt.nx : Math.cos(Math.atan2(pt.y, pt.x));
+      const outY = Number.isFinite(pt.ny) ? pt.ny : Math.sin(Math.atan2(pt.y, pt.x));
+      const speed = rand(380, 760);
+      const vx = outX * speed - outY * 160;
+      const vy = outY * speed + outX * 160;
+      const color = i % 3 === 0 ? element.secondaryRgb : element.primaryRgb;
+      fluid.splat(nx, ny, vx, vy, color[0], color[1], color[2], 0.026, 1.05);
     }
-
-    fluid.splat(
-      mp.nx,
-      mp.ny,
-      mp.outX * radialSpeed + biasVx,
-      mp.outY * radialSpeed + biasVy,
-      color[0],
-      color[1],
-      color[2],
-      rand(0.044, 0.058),
-      rand(1.75, 2.25),
-    );
+    return;
   }
 
-  // 外殻衝撃ジェット（12点）で画面の四隅方向まで一気に気迫を伸ばす
-  const outerCount = 12;
-  for (let i = 0; i < outerCount; i++) {
-    const idx = Math.floor((i * samplePoints.length) / outerCount);
-    const mp = mapSamplePoint(samplePoints[idx], frameEl, 1.38);
-    const spd = rand(1600, 2600);
-    const color = i % 2 === 0 ? element.highlightRgb : element.secondaryRgb;
-    fluid.splat(
-      mp.nx,
-      mp.ny,
-      mp.outX * spd,
-      mp.outY * spd - (element.id === 'fire' ? 240 : 0),
-      color[0],
-      color[1],
-      color[2],
-      0.062,
-      1.85,
-    );
+  const jetCount = 12;
+  for (let i = 0; i < jetCount; i++) {
+    const a = (i / jetCount) * Math.PI * 2 + rand(-0.12, 0.12);
+    const speed = rand(460, 880);
+    const rNorm = (m.radiusPx * 0.42) / Math.min(m.viewW, m.viewH);
+    const nx = clamp(m.cxNorm + Math.cos(a) * rNorm * 0.65, 0.01, 0.99);
+    const ny = clamp(m.cyNorm + Math.sin(a) * rNorm * 0.65, 0.01, 0.99);
+    const vx = Math.cos(a) * speed - Math.sin(a) * 180;
+    const vy = Math.sin(a) * speed + Math.cos(a) * 180;
+    const color = i % 3 === 0 ? element.secondaryRgb : element.primaryRgb;
+    fluid.splat(nx, ny, vx, vy, color[0], color[1], color[2], 0.03, 1.15);
   }
-
-  fluid.setSettings({
-    curl: element.curl * 1.45,
-    bloomIntensity: element.bloomIntensity * 1.65,
-  });
-
-  surgeState.active = true;
-  surgeState.elapsed = 0;
-  surgeState.duration = 0.62;
-  surgeState.waveAcc = 0;
-  surgeState.phase = 0;
-}
-
-/**
- * 二段サージの第2波（0〜0.62s に「ぐあっと」うねりながら画面全体へ属性別の渦潮を広げ、
- * ~1.35s かけて通常の余韻へ滑らかに収束させつつ、背景覚醒・閃光係数を返す）。
- */
-export function stepElementalClimaxSurge(
-  fluid: FluidSimulation,
-  samplePoints: SamplePoint[],
-  frameEl: HTMLElement,
-  element: ElementSpec,
-  dt: number,
-  surgeState: ClimaxSurgeState,
-): { bloomIntensity: number; opacityGain: number; awaken: number; flash: number } {
-  if (!surgeState.active) {
-    return {
-      bloomIntensity: element.bloomIntensity,
-      opacityGain: element.opacityGain,
-      awaken: surgeState.elapsed > 0 ? 1 : 0,
-      flash: 0,
-    };
-  }
-
-  const safeDt = clamp(dt, 0, 0.05);
-  surgeState.elapsed += safeDt;
-
-  const totalSettle = 1.35;
-  const u = clamp(surgeState.elapsed / Math.max(0.01, surgeState.duration), 0, 1);
-  const settleU = clamp(surgeState.elapsed / totalSettle, 0, 1);
-  const smoothOut = 1 - Math.pow(1 - settleU, 2);
-
-  const awaken = clamp(surgeState.elapsed / 0.28, 0, 1);
-  const flash = Math.pow(clamp(1 - surgeState.elapsed / 0.55, 0, 1), 1.6);
-
-  if (surgeState.elapsed <= surgeState.duration && samplePoints.length > 0) {
-    surgeState.waveAcc = Math.min(surgeState.waveAcc + safeDt * 85, 6);
-    const env = Math.max(0.24, Math.sin(u * Math.PI));
-    const radialScale = 1.18 + u * 0.24;
-
-    while (surgeState.waveAcc >= 1) {
-      surgeState.waveAcc -= 1;
-      surgeState.phase = (surgeState.phase + 1) % samplePoints.length;
-      const pt = samplePoints[surgeState.phase];
-      const mp = mapSamplePoint(pt, frameEl, radialScale);
-
-      const mod = surgeState.phase % 3;
-      const col =
-        mod === 0 ? element.primaryRgb : mod === 1 ? element.secondaryRgb : element.highlightRgb;
-
-      let vx = 0;
-      let vy = 0;
-      let rad = 0.042;
-      let intensity = 1.2 * env;
-
-      if (element.id === 'fire') {
-        const out = rand(1100, 1680) * env;
-        const swirl = (surgeState.phase % 2 === 0 ? 1 : -1) * 420 * env;
-        vx = mp.outX * out - mp.outY * swirl;
-        vy = mp.outY * out + mp.outX * swirl - rand(540, 880) * env;
-        rad = 0.044;
-        intensity = 1.32 * env;
-      } else if (element.id === 'thunder') {
-        const out = rand(1450, 2200) * env;
-        const sign = surgeState.phase % 2 === 0 ? 1 : -1;
-        const swirl = sign * 640 * env;
-        vx = mp.outX * out - mp.outY * swirl;
-        vy = mp.outY * out + mp.outX * swirl;
-        rad = 0.034;
-        intensity = 1.42 * env;
-      } else if (element.id === 'water') {
-        const out = rand(980, 1480) * env;
-        const swirl = rand(560, 840) * env;
-        vx = mp.outX * out - mp.outY * swirl;
-        vy = mp.outY * out + mp.outX * swirl;
-        rad = 0.048;
-        intensity = 1.24 * env;
-      } else if (element.id === 'wind') {
-        const out = rand(950, 1450) * env;
-        vx = mp.outX * out + rand(580, 920) * env;
-        vy = mp.outY * out - rand(300, 520) * env;
-        rad = 0.045;
-        intensity = 1.22 * env;
-      } else {
-        // blossom
-        const out = rand(880, 1360) * env;
-        const swirl = rand(360, 580) * env;
-        vx = mp.outX * out - mp.outY * swirl;
-        vy = mp.outY * out + mp.outX * swirl - rand(140, 260) * env;
-        rad = 0.048;
-        intensity = 1.24 * env;
-      }
-
-      fluid.splat(mp.nx, mp.ny, vx, vy, col[0], col[1], col[2], rad, intensity);
-    }
-  }
-
-  const nextCurl = lerp(element.curl * 1.45, element.curl, u);
-  const nextBloom = lerp(element.bloomIntensity * 1.65, element.bloomIntensity, smoothOut);
-  const nextOpacityGain = lerp(element.opacityGain * 1.3, element.opacityGain, smoothOut);
-
-  if (surgeState.elapsed >= totalSettle) {
-    surgeState.active = false;
-    fluid.setSettings({
-      curl: element.curl,
-      bloomIntensity: element.bloomIntensity,
-    });
-    return {
-      bloomIntensity: element.bloomIntensity,
-      opacityGain: element.opacityGain,
-      awaken: 1,
-      flash: 0,
-    };
-  }
-
-  fluid.setSettings({
-    curl: nextCurl,
-    bloomIntensity: nextBloom,
-  });
-  return {
-    bloomIntensity: nextBloom,
-    opacityGain: nextOpacityGain,
-    awaken,
-    flash,
-  };
 }
 
 export interface AuraState {
   acc: number;
   cursor: number;
-  sparkTimer: number;
 }
 
-/** 家紋の輪郭外縁から属性別に穏やかな「後ろのモワモワ」を持続供給する */
+/**
+ * 紋が完成した後の余韻として、属性に応じた控えめな輪郭外縁の揺らぎ（後ろのモワモワ）を送る。
+ * montuzuri の contour プルームと同等の強度帯で、画面下部からのプルームは使わない。
+ */
 export function breatheElementalAura(
   fluid: FluidSimulation,
   samplePoints: SamplePoint[],
@@ -2265,14 +1854,14 @@ export function breatheElementalAura(
 
   const rate =
     element.id === 'fire'
-      ? 14
+      ? 12
       : element.id === 'thunder'
-        ? 10
+        ? 9
         : element.id === 'water'
-          ? 12
+          ? 11
           : element.id === 'wind'
-            ? 11
-            : 9;
+            ? 10
+            : 8;
 
   stateRef.acc = Math.min(stateRef.acc + safeDt * rate, 4);
 
@@ -2280,54 +1869,33 @@ export function breatheElementalAura(
     stateRef.acc -= 1;
     stateRef.cursor = (stateRef.cursor + 7) % samplePoints.length;
     const pt = samplePoints[stateRef.cursor];
-    const mp = mapSamplePoint(pt, frameEl, 1.16);
-    const col = Math.random() < 0.35 ? element.secondaryRgb : element.primaryRgb;
+    const mp = mapSamplePoint(pt, frameEl, 1.06);
+    const col = Math.random() < 0.3 ? element.secondaryRgb : element.primaryRgb;
 
     if (element.id === 'fire') {
-      const sway = Math.sin(timeSec * 3.4 + stateRef.cursor) * 75;
-      const vx = mp.outX * 65 + sway;
-      const vy = mp.outY * 45 - rand(130, 230);
-      fluid.splat(mp.nx, mp.ny, vx, vy, col[0], col[1], col[2], 0.022, 0.36);
+      const sway = Math.sin(timeSec * 3.0 + stateRef.cursor) * 45;
+      const vx = mp.outX * 52 + sway;
+      const vy = mp.outY * 45 - rand(85, 145);
+      fluid.splat(mp.nx, mp.ny, vx, vy, col[0], col[1], col[2], 0.019, 0.34);
     } else if (element.id === 'thunder') {
-      const swirl = (stateRef.cursor % 2 === 0 ? 1 : -1) * 110;
-      const vx = mp.outX * 85 - mp.outY * swirl;
-      const vy = mp.outY * 85 + mp.outX * swirl;
-      fluid.splat(mp.nx, mp.ny, vx, vy, col[0], col[1], col[2], 0.019, 0.3);
+      const swirl = (stateRef.cursor % 2 === 0 ? 1 : -1) * 70;
+      const vx = mp.outX * 65 - mp.outY * swirl;
+      const vy = mp.outY * 65 + mp.outX * swirl - 28;
+      fluid.splat(mp.nx, mp.ny, vx, vy, col[0], col[1], col[2], 0.017, 0.3);
     } else if (element.id === 'water') {
-      const vx = mp.outX * 36 - mp.outY * 145;
-      const vy = mp.outY * 36 + mp.outX * 145;
-      fluid.splat(mp.nx, mp.ny, vx, vy, col[0], col[1], col[2], 0.025, 0.32);
+      const vx = mp.outX * 36 - mp.outY * 95;
+      const vy = mp.outY * 36 + mp.outX * 95;
+      fluid.splat(mp.nx, mp.ny, vx, vy, col[0], col[1], col[2], 0.02, 0.32);
     } else if (element.id === 'wind') {
-      const breeze = Math.sin(timeSec * 0.95) * 90 + 135;
-      const vx = mp.outX * 55 + breeze;
-      const vy = mp.outY * 55 - 70 + Math.cos(timeSec * 1.4) * 45;
-      fluid.splat(mp.nx, mp.ny, vx, vy, col[0], col[1], col[2], 0.024, 0.3);
+      const breeze = Math.sin(timeSec * 0.95) * 60 + 90;
+      const vx = mp.outX * 48 + breeze;
+      const vy = mp.outY * 48 - 45 + Math.cos(timeSec * 1.4) * 32;
+      fluid.splat(mp.nx, mp.ny, vx, vy, col[0], col[1], col[2], 0.02, 0.3);
     } else {
       // blossom
-      const vx = mp.outX * 48 - mp.outY * 80;
-      const vy = mp.outY * 48 + mp.outX * 80 - rand(25, 70);
-      fluid.splat(mp.nx, mp.ny, vx, vy, col[0], col[1], col[2], 0.025, 0.28);
-    }
-  }
-
-  // 雷属性: 周期的な対向スパークパルス
-  if (element.id === 'thunder') {
-    stateRef.sparkTimer -= safeDt;
-    if (stateRef.sparkTimer <= 0) {
-      stateRef.sparkTimer = rand(1.3, 2.1);
-      const idxA = Math.floor(Math.random() * samplePoints.length);
-      const idxB = (idxA + Math.floor(samplePoints.length / 2)) % samplePoints.length;
-      for (const [idx, isGold] of [
-        [idxA, true],
-        [idxB, false],
-      ] as const) {
-        const mp = mapSamplePoint(samplePoints[idx], frameEl, 1.16);
-        const c = isGold ? element.secondaryRgb : element.primaryRgb;
-        const spd = rand(360, 560);
-        const vx = mp.outX * spd - mp.outY * 180;
-        const vy = mp.outY * spd + mp.outX * 180;
-        fluid.splat(mp.nx, mp.ny, vx, vy, c[0], c[1], c[2], 0.018, 0.72);
-      }
+      const vx = mp.outX * 45 - mp.outY * 60;
+      const vy = mp.outY * 45 + mp.outX * 60 - rand(20, 48);
+      fluid.splat(mp.nx, mp.ny, vx, vy, col[0], col[1], col[2], 0.02, 0.28);
     }
   }
 }

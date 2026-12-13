@@ -3,10 +3,7 @@ import { ELEMENTS, MOTIF_ELEMENT, type ElementId, type MotifId } from '../src/el
 import {
   FluidSimulation,
   breatheElementalAura,
-  burstElementalContour,
-  createClimaxSurgeState,
-  startElementalClimaxSurge,
-  stepElementalClimaxSurge,
+  triggerMontsuzuriBurst,
   type AuraState,
 } from '../src/fluid';
 import { FXLayer } from '../src/fx-layer';
@@ -128,8 +125,8 @@ describe('FluidSimulation', () => {
       getBoundingClientRect: () => ({ left: 200, top: 100, width: 240, height: 240 }),
     } as unknown as HTMLElement;
 
-    const auraState: AuraState = { acc: 0, cursor: 0, sparkTimer: 0 };
-    burstElementalContour(sim, built.samplePoints, fakeFrame, elem, 12);
+    const auraState: AuraState = { acc: 0, cursor: 0 };
+    triggerMontsuzuriBurst(sim, built.samplePoints, fakeFrame, elem);
     breatheElementalAura(sim, built.samplePoints, fakeFrame, elem, 0.05, 1.2, auraState);
     sim.step(0.016, 0.5);
     sim.render(0.5, {
@@ -143,7 +140,7 @@ describe('FluidSimulation', () => {
     sim.dispose();
   });
 
-  it('全5属性の二段クライマックスサージが開始・推進・通常余韻への収束まで破綻しない', () => {
+  it('全5属性で montuzuri 準拠バースト(輪郭注入・フォールバック)と余韻オーラが破綻しない', () => {
     const mockCtx = {
       clearRect: () => {},
       globalAlpha: 1,
@@ -176,31 +173,27 @@ describe('FluidSimulation', () => {
     const elementIds: ElementId[] = ['fire', 'thunder', 'water', 'wind', 'blossom'];
     for (const id of elementIds) {
       const elem = ELEMENTS[id];
-      const surge = createClimaxSurgeState();
-      expect(surge.active).toBe(false);
+      const auraState: AuraState = { acc: 0, cursor: 0 };
 
-      startElementalClimaxSurge(sim, built.samplePoints, fakeFrame, elem, surge);
-      expect(surge.active).toBe(true);
+      sim.setSettings({
+        dyeDissipation: elem.dyeDissipation,
+        curl: elem.curl,
+        viscosity: elem.viscosity,
+        bloomIntensity: elem.bloomIntensity,
+      });
 
-      let lastRender = { bloomIntensity: 0, opacityGain: 0, awaken: 0, flash: 0 };
-      for (let stepIdx = 0; stepIdx < 38; stepIdx++) {
-        lastRender = stepElementalClimaxSurge(sim, built.samplePoints, fakeFrame, elem, 0.04, surge);
-        expect(Number.isFinite(lastRender.bloomIntensity)).toBe(true);
-        expect(Number.isFinite(lastRender.opacityGain)).toBe(true);
-        expect(Number.isFinite(lastRender.awaken)).toBe(true);
-        expect(Number.isFinite(lastRender.flash)).toBe(true);
-        expect(lastRender.bloomIntensity).toBeGreaterThan(0);
-        expect(lastRender.opacityGain).toBeGreaterThan(0);
-        expect(lastRender.awaken).toBeGreaterThanOrEqual(0);
-        expect(lastRender.awaken).toBeLessThanOrEqual(1);
+      triggerMontsuzuriBurst(sim, built.samplePoints, fakeFrame, elem);
+      triggerMontsuzuriBurst(sim, [], fakeFrame, elem);
+
+      for (let stepIdx = 0; stepIdx < 16; stepIdx++) {
+        breatheElementalAura(sim, built.samplePoints, fakeFrame, elem, 0.04, stepIdx * 0.04, auraState);
         sim.step(0.016, stepIdx * 0.04);
       }
-
-      expect(surge.active).toBe(false);
-      expect(lastRender.awaken).toBe(1);
-      expect(lastRender.flash).toBe(0);
-      expect(lastRender.bloomIntensity).toBeCloseTo(elem.bloomIntensity, 4);
-      expect(lastRender.opacityGain).toBeCloseTo(elem.opacityGain, 4);
+      sim.render(0.64, {
+        highlightRgb: elem.highlightRgb,
+        bloomIntensity: elem.bloomIntensity,
+        opacityGain: elem.opacityGain,
+      });
       sim.clear();
     }
     sim.dispose();
@@ -249,15 +242,15 @@ describe('FXLayer', () => {
   it('canvas が null でも例外を投げずに安全に動作する', () => {
     const fx = new FXLayer(null);
     fx.resize(1024, 768);
-    fx.triggerElementalBurst(512, 320, 140, [], ELEMENTS.fire);
-    fx.emitElementalAmbient(512, 320, 140, [], ELEMENTS.thunder, 0.016, 1.0);
+    fx.addPointerSpark(512, 320, 120, -80, ELEMENTS.fire);
+    fx.triggerBurst(512, 320, 140, [], ELEMENTS.fire);
     fx.step(0.016);
     fx.render(1.0);
     fx.clear();
-    expect(fx.getCounts()).toEqual({ particles: 0, ripples: 0, bolts: 0, rays: 0 });
+    expect(fx.getCounts()).toEqual({ particles: 0, ripples: 0 });
   });
 
-  it('全5属性でバースト・環境粒子・稲妻・波紋・スピードレイを描画しクリアできる', () => {
+  it('全5属性でペン先スパークと montuzuri 準拠バースト(二重波紋＋粒子群)を描画しクリアできる', () => {
     const { canvas, clearRect, stroke, fill } = createMockFxCanvas();
     const fx = new FXLayer(canvas);
     const built = buildKamon(generateKamon('紫式部'), {
@@ -269,18 +262,23 @@ describe('FXLayer', () => {
     const ids: ElementId[] = ['fire', 'thunder', 'water', 'wind', 'blossom'];
     for (const id of ids) {
       const elem = ELEMENTS[id];
-      fx.triggerElementalBurst(640, 360, 150, built.samplePoints, elem);
-      const afterBurst = fx.getCounts();
-      expect(afterBurst.particles).toBeGreaterThanOrEqual(140);
-      expect(afterBurst.ripples).toBe(3);
-      expect(afterBurst.rays).toBe(24);
-      expect(afterBurst.bolts).toBe(id === 'thunder' ? 8 : 0);
 
-      fx.emitElementalAmbient(640, 360, 150, built.samplePoints, elem, 0.25, 2.5);
+      fx.addPointerSpark(600, 320, 240, -120, elem);
+      expect(fx.getCounts().particles).toBeGreaterThanOrEqual(1);
+      fx.clear();
+
+      fx.triggerBurst(640, 360, 150, built.samplePoints, elem);
+      expect(fx.getCounts()).toEqual({ particles: 48, ripples: 2 });
+
       fx.step(0.05);
       fx.render(2.5);
       fx.clear();
-      expect(fx.getCounts()).toEqual({ particles: 0, ripples: 0, bolts: 0, rays: 0 });
+
+      fx.triggerBurst(640, 360, 150, [], elem);
+      expect(fx.getCounts()).toEqual({ particles: 80, ripples: 2 });
+
+      fx.clear();
+      expect(fx.getCounts()).toEqual({ particles: 0, ripples: 0 });
     }
 
     expect(clearRect).toHaveBeenCalled();
