@@ -2,211 +2,421 @@
 <html lang="ja">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>あなたの紋 — 名前から生まれる紋様ジェネレーター</title>
-    <meta name="description" content="名前を入力すると、世界にひとつの紋様が生まれます。同じ名前からは必ず同じ紋が。家紋風のジェネラティブデザイン。" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>紋綴 — MONTSUZURI | デジタル家紋アトリエ</title>
+    <meta
+      name="description"
+      content="名前や言霊から世界にひとつのデジタル家紋を紡ぐアトリエ。漆黒・紅蓮・水墨・深藍のリアルタイム流体シミュレーションと共に、幾何学紋様・書出し・和音演出を楽しめます。"
+    />
     <link rel="canonical" href="https://kamon.rndesk.day/" />
     <meta name="google-site-verification" content="lZom6HvdqOdzd7QAFrudOzAiDTQvMDEQpq-CpJMmRYU" />
-    <meta name="theme-color" content="#f1ead8" />
-    <meta property="og:title" content="あなたの紋" />
-    <meta property="og:description" content="名前から生まれる、世界にひとつの紋様。" />
+    <meta name="theme-color" content="#0a090e" />
+    <meta property="og:title" content="紋綴 — MONTSUZURI | デジタル家紋アトリエ" />
+    <meta
+      property="og:description"
+      content="名前や言霊から世界にひとつの紋様を紡ぎ、WebGL2リアルタイム流体と共に描くデジタル家紋アトリエ。"
+    />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://kamon.rndesk.day/" />
     <meta property="og:image" content="https://kamon.rndesk.day/og.png" />
-    <meta property="og:image:alt" content="あなたの紋 — 名前から生まれる紋様ジェネレーター" />
+    <meta property="og:image:alt" content="紋綴 — MONTSUZURI | デジタル家紋アトリエ" />
     <meta property="og:locale" content="ja_JP" />
-    <meta property="og:site_name" content="あなたの紋" />
+    <meta property="og:site_name" content="紋綴 — MONTSUZURI" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="あなたの紋" />
-    <meta name="twitter:description" content="名前から生まれる、世界にひとつの紋様。" />
+    <meta name="twitter:title" content="紋綴 — MONTSUZURI | デジタル家紋アトリエ" />
+    <meta
+      name="twitter:description"
+      content="名前や言霊から世界にひとつの紋様を紡ぎ、WebGL2リアルタイム流体と共に描くデジタル家紋アトリエ。"
+    />
     <meta name="twitter:image" content="https://kamon.rndesk.day/og.png" />
-    <meta name="twitter:image:alt" content="あなたの紋 — 名前から生まれる紋様ジェネレーター" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='44' fill='none' stroke='%23211c14' stroke-width='7'/%3E%3Ccircle cx='50' cy='50' r='16' fill='%23bc4232'/%3E%3C/svg%3E" />
-    <!--
-      リロード時の白ちらつき防止:
-      地色はCSS到着前から効くよう、最小限だけ先にインラインで当てる。
-      本体CSS(html への radial-gradient)が後勝ちで上書きする。
-    -->
+    <meta name="twitter:image:alt" content="紋綴 — MONTSUZURI | デジタル家紋アトリエ" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='44' fill='none' stroke='%23e5b85c' stroke-width='7'/%3E%3Ccircle cx='50' cy='50' r='16' fill='%23c93b2b'/%3E%3C/svg%3E"
+    />
     <style>
-      html {
-        background: #f1ead8;
-      }
+      html,
       body {
-        background-color: transparent;
+        background: #0a090e;
       }
     </style>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <!--
-      フォントCSSは描画をブロックさせない(スマホでの白画面の主因)。
-      まずフォールバック明朝で描画し、読み込み完了後に media を切り替えて適用する。
-    -->
-    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@400;500;600;700&display=swap" />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-      media="print"
-      onload="this.media='all'"
-    />
-    <noscript>
-      <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@400;500;600;700&display=swap" rel="stylesheet" />
-    </noscript>
   </head>
-  <body>
-    <!-- Layer 1: 背面フルサイズ WebGL2 2D 流体エフェクト(pointer-events: none) -->
-    <canvas id="fluid-canvas" class="fluid-canvas" aria-hidden="true"></canvas>
+  <body class="theme-gold" data-theme="gold">
+    <div id="atelier-app" class="atelier-app">
+      <!-- Layer 1: Fluid Ink / Fire / Water Background Canvas -->
+      <canvas id="fluid-canvas" aria-hidden="true"></canvas>
 
-    <!-- 最小トグル: 舞台（和紙 / 漆黒）＆ 和音サウンド -->
-    <div class="stage-toggles" aria-label="演出設定">
-      <button type="button" id="atmosphere-btn" class="toggle-pill" aria-pressed="false" title="昼(和紙)と夜(漆黒)の舞台を切り替える">
-        <span class="toggle-dot" aria-hidden="true"></span>
-        <span class="toggle-text">漆黒</span>
-      </button>
-      <button type="button" id="audio-btn" class="toggle-pill" aria-pressed="false" title="筆音・琴・太鼓・鈴の和音演出を切り替える">
-        <span class="toggle-icon" aria-hidden="true">🔇</span>
-        <span class="toggle-text">和音</span>
-      </button>
-    </div>
-
-    <!-- 環境光: 紋の作図を思わせるコンパス円がゆっくりと巡る -->
-    <div class="ambient" aria-hidden="true">
-      <svg viewBox="0 0 1000 1000">
-        <g fill="none" stroke="#8f7536">
-          <circle cx="500" cy="500" r="190" stroke-opacity="0.14" />
-          <circle cx="500" cy="500" r="300" stroke-opacity="0.10" stroke-dasharray="2 10" />
-          <circle cx="500" cy="500" r="412" stroke-opacity="0.08" />
-          <circle cx="500" cy="500" r="478" stroke-opacity="0.06" stroke-dasharray="1 16" />
-        </g>
-        <!-- 大筆の気配: 画面を抱く二条の筆の弧 -->
-        <g fill="none" stroke-linecap="round">
-          <path d="M 130 340 A 430 430 0 0 1 610 90" stroke="#211c14" stroke-width="30" stroke-opacity="0.018" />
-          <path d="M 870 680 A 430 430 0 0 1 390 915" stroke="#8f7536" stroke-width="22" stroke-opacity="0.055" />
-        </g>
-      </svg>
-    </div>
-
-    <main>
-      <header>
-        <div class="emblem" aria-hidden="true">
-          <svg viewBox="0 0 100 100">
-            <circle cx="50" cy="50" r="44" fill="none" stroke="currentColor" stroke-width="5" />
-            <circle cx="50" cy="50" r="15" fill="currentColor" />
-          </svg>
-        </div>
-        <p class="rite">結 紋 の 儀</p>
-        <h1>あなたの紋</h1>
-        <p class="lead">名前から生まれる、世界にひとつの紋様。<br />同じ名前からは、必ず同じ紋が。</p>
-        <div class="header-rule" id="header-rule" aria-hidden="true"></div>
-      </header>
-
-      <form id="form" autocomplete="off">
-        <div class="input-wrap" id="input-wrap">
-          <span class="input-corner tl" aria-hidden="true"></span>
-          <span class="input-corner br" aria-hidden="true"></span>
-          <input
-            id="name-input"
-            type="text"
-            placeholder="名前を入力(ひらがな・漢字・ローマ字)"
-            aria-label="名前"
-            maxlength="60"
-          />
-          <span class="input-line base" aria-hidden="true"></span>
-          <span class="input-line active" id="input-line-active" aria-hidden="true"></span>
-        </div>
-        <button type="submit" id="generate-btn">
-          <span class="btn-glint" aria-hidden="true"></span>
-          <span class="btn-label">紋を結ぶ</span>
-          <span class="btn-flash" aria-hidden="true"></span>
-        </button>
-      </form>
-
-      <section id="result" hidden>
-        <div class="stage">
-          <div class="frame" id="kamon-frame">
-            <div class="stage-aura" aria-hidden="true"></div>
-            <!-- 結界の目盛環 -->
-            <svg id="stage-ring" class="stage-ring" viewBox="0 0 200 200" aria-hidden="true">
-              <circle cx="100" cy="100" r="99" fill="none" stroke="currentColor" stroke-width="0.5" opacity="0.55" />
-              <circle cx="100" cy="100" r="95" fill="none" stroke="currentColor" stroke-width="2.6" pathLength="360" stroke-dasharray="0.6 5.4" opacity="0.35" />
-            </svg>
-            <div id="kamon-container" aria-live="polite"></div>
-            <div class="shine-wrap" aria-hidden="true"><div class="shine" id="shine"></div></div>
-          </div>
-          <div class="registry">
-            <p id="kamon-name"></p>
-            <div class="seal-wrap">
-              <span id="kamon-seal" class="seal" aria-hidden="true"></span>
-              <span class="seal-ring" id="seal-ring" aria-hidden="true"></span>
+      <!-- Layer 2: Interactive Kamon Stage Viewport -->
+      <div id="stage-viewport" class="stage-viewport">
+        <!-- Top-Left Brand & Crest Stamp Overlay -->
+        <header class="hud-top-left">
+          <div class="brand-lockup">
+            <div class="brand-mark" aria-hidden="true">紋</div>
+            <div class="brand-titles">
+              <div class="brand-row">
+                <h1 class="brand-ja">紋綴</h1>
+                <span id="renderer-badge" class="renderer-badge" title="描画エンジン状態">WebGL2 GPU</span>
+              </div>
+              <p class="brand-en">MONTSUZURI — DIGITAL KAMON ATELIER</p>
             </div>
           </div>
-        </div>
-        <div class="crest-head-row">
-          <p id="kamon-owner"></p>
-          <span id="kamon-element-badge" class="element-badge"></span>
-        </div>
-        <p id="kamon-reading"></p>
-        <p id="kamon-meta"></p>
-        <p id="kamon-story"></p>
-        <div class="actions">
-          <button type="button" id="save-btn" title="単体家紋を1200px PNGとして保存">
-            <span class="action-fill" aria-hidden="true"></span>
-            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 4v11" />
-              <path d="m7.5 11.5 4.5 4.5 4.5-4.5" />
-              <path d="M4.5 18.5h15" />
-            </svg>
-            <span class="btn-text">PNG保存</span>
-          </button>
-          <button type="button" id="save-poster-btn" title="流体・銘・朱印入りの額装アートPNG(1600×1000)を保存">
-            <span class="action-fill" aria-hidden="true"></span>
-            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="3.5" y="5" width="17" height="14" rx="1.5" />
-              <circle cx="10.5" cy="12" r="3" />
-              <path d="M16.5 9v6" />
-            </svg>
-            <span class="btn-text">額装PNG</span>
-          </button>
-          <button type="button" id="save-svg-btn" title="純粋な家紋ベクターSVGを保存">
-            <span class="action-fill" aria-hidden="true"></span>
-            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="4" y="4" width="16" height="16" rx="2" />
-              <path d="M8 12h8" />
-              <path d="M12 8v8" />
-            </svg>
-            <span class="btn-text">SVG保存</span>
-          </button>
-          <button type="button" id="share-btn">
-            <span class="action-fill" aria-hidden="true"></span>
-            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M4.5 4.5 19.5 19.5" />
-              <path d="M19.5 4.5 4.5 19.5" />
-            </svg>
-            <span class="btn-text">Xでシェア</span>
-          </button>
-          <button type="button" id="invert-btn" aria-pressed="false">
-            <span class="action-fill" aria-hidden="true"></span>
-            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="8.5" />
-              <path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none" />
-            </svg>
-            <span class="btn-text">白抜き反転</span>
-          </button>
-        </div>
-      </section>
 
-      <footer>
-        <p>
-          ここに表示される紋様は実在の家紋ではなく、入力された文字列から機械的に生成される
-          家紋風のオリジナル・ジェネラティブデザインです。生成はすべてブラウザ内で完結し、
-          入力内容が送信されることはありません。
-        </p>
-      </footer>
-    </main>
+          <article id="stage-crest-card" class="stage-crest-card" aria-live="polite">
+            <div class="crest-card-header">
+              <div class="crest-title-block">
+                <div class="crest-meta-row">
+                  <span id="stage-reading" class="stage-reading">まるにみつどもえ</span>
+                  <span id="stage-seed-pill" class="stage-seed-pill">銘：風林火山</span>
+                </div>
+                <h2 id="stage-crest-name" class="stage-crest-name">丸に三つ巴</h2>
+              </div>
+              <div class="seal-stamp" aria-label="紋綴印">
+                <span>紋</span><span>綴</span>
+              </div>
+            </div>
+            <p id="stage-origin-story" class="stage-origin-story">
+              水の渦や神の魂を象る、回転と調和の代表的な和紋。
+            </p>
+          </article>
+        </header>
 
-    <!-- Layer 3: 全画面FXレイヤー(montuzuri準拠のパーティクル＆波紋リング / pointer-events: none) -->
-    <canvas id="fx-canvas" class="fx-canvas" aria-hidden="true"></canvas>
+        <!-- Hero Name / Kotodama Seed Bar -->
+        <form id="hero-seed-bar" class="hero-seed-bar" role="search" aria-label="お名前・言霊から家紋を生成">
+          <span class="hero-seed-badge" aria-hidden="true">銘</span>
+          <input
+            id="hero-seed-input"
+            type="text"
+            class="hero-seed-input"
+            maxlength="32"
+            placeholder="お名前・屋号・想いの言葉を刻む（例：佐藤、蒼海）"
+            value="風林火山"
+            aria-label="お名前または言霊"
+          />
+          <button id="hero-seed-btn" type="submit" class="hero-seed-btn">
+            <span>紋を綴る</span>
+          </button>
+        </form>
 
-    <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+        <!-- Centered Kamon SVG Container -->
+        <main id="kamon-stage" class="kamon-stage" aria-label="家紋ステージ">
+          <div class="kamon-aura" aria-hidden="true"></div>
+          <svg id="kamon-svg" class="kamon-svg" viewBox="-120 -120 240 240" role="img" aria-label="生成された家紋"></svg>
+        </main>
+
+        <!-- Subtle Drag Hint Pill -->
+        <div id="stage-hint" class="stage-hint" role="note">
+          <span class="hint-dot" aria-hidden="true"></span>
+          <span>画面をなぞると背面の流体・墨・炎が揺らぎます</span>
+        </div>
+
+        <!-- Bottom-Center Floating Dock -->
+        <nav class="floating-dock" aria-label="クイック操作">
+          <button id="btn-random" type="button" class="dock-btn dock-btn-primary" title="無作為に新たな一紋を授かる (R)">
+            <span>🎲 一紋を授かる</span>
+          </button>
+          <button id="btn-burst" type="button" class="dock-btn" title="家紋を中心に流体と粒子を弾けさせる (Space)">
+            <span>✨ 流体バースト</span>
+          </button>
+          <button id="btn-guides" type="button" class="dock-btn" aria-pressed="false" title="幾何学作図線を表示・非表示 (G)">
+            <span>📐 作図線</span>
+          </button>
+          <button id="btn-audio" type="button" class="dock-btn" aria-pressed="false" title="和音の環境音・筆音を切り替える (M)">
+            <span>🔇 和音</span>
+          </button>
+          <button id="btn-zen" type="button" class="dock-btn" aria-pressed="false" title="パネルを閉じて純粋に鑑賞する (Z / Esc)">
+            <span>👁 鑑賞モード</span>
+          </button>
+          <button id="btn-save-gallery" type="button" class="dock-btn dock-btn-accent" title="現在の紋を紋帳に収める (S)">
+            <span>🔖 紋帳に収める</span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- Layer 3: Particle & Spark FX Overlay Canvas -->
+      <canvas id="fx-canvas" aria-hidden="true"></canvas>
+
+      <!-- Panel Collapse/Expand Toggle Handle -->
+      <button
+        id="btn-panel-toggle"
+        type="button"
+        class="panel-toggle-btn"
+        aria-expanded="true"
+        aria-controls="atelier-panel"
+        title="アトリエパネルを開閉"
+      >
+        <span class="toggle-chevron" aria-hidden="true">›</span>
+        <span class="toggle-label">調律</span>
+      </button>
+
+      <!-- Right-Side Atelier Side Panel -->
+      <aside id="atelier-panel" class="atelier-panel" aria-label="家紋調律パネル">
+        <div class="panel-header">
+          <div class="panel-header-meta">
+            <span class="panel-kicker">ATELIER WORKBENCH</span>
+            <span class="panel-title">紋章・流体調律</span>
+          </div>
+          <nav class="panel-tabs" role="tablist" aria-label="調律カテゴリ">
+            <button
+              type="button"
+              class="tab-btn is-active"
+              role="tab"
+              aria-selected="true"
+              aria-controls="tab-design"
+              data-tab="design"
+            >
+              意匠
+            </button>
+            <button
+              type="button"
+              class="tab-btn"
+              role="tab"
+              aria-selected="false"
+              aria-controls="tab-fluid"
+              data-tab="fluid"
+            >
+              流体・演出
+            </button>
+            <button
+              type="button"
+              class="tab-btn"
+              role="tab"
+              aria-selected="false"
+              aria-controls="tab-export"
+              data-tab="export"
+            >
+              書出・紋帳
+            </button>
+          </nav>
+        </div>
+
+        <div class="panel-body">
+          <!-- Tab 1: Design (意匠) -->
+          <section id="tab-design" class="tab-pane is-active" role="tabpanel" aria-label="意匠">
+            <!-- Kotodama Seed -->
+            <div class="control-block">
+              <div class="block-head">
+                <label for="input-seed" class="block-title">言霊シード（文字列から生成）</label>
+                <span class="block-sub">確定乱数</span>
+              </div>
+              <div class="seed-row">
+                <input
+                  id="input-seed"
+                  type="text"
+                  class="seed-input"
+                  maxlength="32"
+                  placeholder="例: 風林火山、雪月花、お名前..."
+                  value="風林火山"
+                />
+                <button id="btn-seed-gen" type="button" class="action-btn action-btn-primary">
+                  言霊から生成
+                </button>
+              </div>
+            </div>
+
+            <!-- Presets -->
+            <div class="control-block">
+              <div class="block-head">
+                <span class="block-title">名紋プリセット</span>
+                <span class="block-sub">6選</span>
+              </div>
+              <div id="preset-grid" class="preset-grid"></div>
+            </div>
+
+            <!-- Motifs -->
+            <div class="control-block">
+              <div class="block-head">
+                <span class="block-title">主紋様（モチーフ）</span>
+                <span class="block-sub">12種</span>
+              </div>
+              <div id="motif-grid" class="motif-grid"></div>
+            </div>
+
+            <!-- Frames -->
+            <div class="control-block">
+              <div class="block-head">
+                <span class="block-title">外郭（輪・枠）</span>
+                <span class="block-sub">8種</span>
+              </div>
+              <div id="frame-grid" class="frame-grid"></div>
+            </div>
+
+            <!-- Core + Toggles -->
+            <div class="control-block">
+              <div class="block-head">
+                <label for="select-core" class="block-title">中心核・装飾</label>
+              </div>
+              <select id="select-core" class="atelier-select"></select>
+
+              <div class="toggle-grid">
+                <label class="toggle-chip" for="toggle-outline">
+                  <input id="toggle-outline" type="checkbox" />
+                  <span class="toggle-box" aria-hidden="true"></span>
+                  <span class="toggle-text">陰紋・線画</span>
+                </label>
+                <label class="toggle-chip" for="toggle-swords">
+                  <input id="toggle-swords" type="checkbox" />
+                  <span class="toggle-box" aria-hidden="true"></span>
+                  <span class="toggle-text">剣添え</span>
+                </label>
+                <label class="toggle-chip" for="toggle-double">
+                  <input id="toggle-double" type="checkbox" />
+                  <span class="toggle-box" aria-hidden="true"></span>
+                  <span class="toggle-text">二重重ね</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Geometry Sliders -->
+            <div class="control-block">
+              <div class="block-head">
+                <span class="block-title">幾何構成パラメータ</span>
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-label-row">
+                  <label for="range-symmetry">対称数（分割数）</label>
+                  <span id="val-symmetry" class="slider-val">3</span>
+                </div>
+                <input id="range-symmetry" type="range" min="2" max="16" step="1" value="3" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-label-row">
+                  <label for="range-rotation">回転角度</label>
+                  <span id="val-rotation" class="slider-val">0°</span>
+                </div>
+                <input id="range-rotation" type="range" min="-180" max="180" step="1" value="0" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-label-row">
+                  <label for="range-scale">紋章尺度</label>
+                  <span id="val-scale" class="slider-val">0.92</span>
+                </div>
+                <input id="range-scale" type="range" min="0.65" max="1.15" step="0.01" value="0.92" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-label-row">
+                  <label for="range-stroke">線幅（陰紋・外郭）</label>
+                  <span id="val-stroke" class="slider-val">3.2</span>
+                </div>
+                <input id="range-stroke" type="range" min="1.2" max="5.5" step="0.1" value="3.2" />
+              </div>
+            </div>
+          </section>
+
+          <!-- Tab 2: Fluid & FX (流体・演出) -->
+          <section id="tab-fluid" class="tab-pane" role="tabpanel" aria-label="流体・演出">
+            <!-- Themes -->
+            <div class="control-block">
+              <div class="block-head">
+                <span class="block-title">色彩・画材テーマ</span>
+                <span class="block-sub">4種</span>
+              </div>
+              <div id="theme-grid" class="theme-grid"></div>
+            </div>
+
+            <!-- Plume Mode -->
+            <div class="control-block">
+              <div class="block-head">
+                <label for="select-plume" class="block-title">常時噴出・気流モード</label>
+              </div>
+              <select id="select-plume" class="atelier-select"></select>
+            </div>
+
+            <!-- Fluid Physics Sliders -->
+            <div class="control-block">
+              <div class="block-head">
+                <span class="block-title">流体シミュレーション物理</span>
+                <span class="block-sub">Navier-Stokes</span>
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-label-row">
+                  <label for="range-dissipation">余韻の残り具合 <small class="tech-key">dyeDissipation</small></label>
+                  <span id="val-dissipation" class="slider-val">0.72</span>
+                </div>
+                <input id="range-dissipation" type="range" min="0.20" max="2.60" step="0.02" value="0.72" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-label-row">
+                  <label for="range-curl">渦の巻き具合 <small class="tech-key">curl</small></label>
+                  <span id="val-curl" class="slider-val">30</span>
+                </div>
+                <input id="range-curl" type="range" min="0" max="60" step="1" value="30" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-label-row">
+                  <label for="range-bloom">光の滲み <small class="tech-key">bloomIntensity</small></label>
+                  <span id="val-bloom" class="slider-val">0.78</span>
+                </div>
+                <input id="range-bloom" type="range" min="0" max="1.50" step="0.02" value="0.78" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-label-row">
+                  <label for="range-plume-power">噴出の強さ <small class="tech-key">plumePower</small></label>
+                  <span id="val-plume-power" class="slider-val">1.00</span>
+                </div>
+                <input id="range-plume-power" type="range" min="0.20" max="2.00" step="0.05" value="1.00" />
+              </div>
+
+              <button id="btn-clear-fluid" type="button" class="action-btn action-btn-full">
+                🧹 流体を清める
+              </button>
+            </div>
+
+            <!-- Live Technical Explanation Box -->
+            <div class="control-block">
+              <div class="block-head">
+                <span class="block-title">調律解説ノート</span>
+              </div>
+              <div id="tech-note" class="tech-note" aria-live="polite">
+                スライダーや噴出モードを調整すると、流体計算・渦度閉じ込め・ブルームの挙動をここで解説します。
+              </div>
+            </div>
+          </section>
+
+          <!-- Tab 3: Export & Gallery (書出・紋帳) -->
+          <section id="tab-export" class="tab-pane" role="tabpanel" aria-label="書出・紋帳">
+            <div class="control-block">
+              <div class="block-head">
+                <span class="block-title">図案・作品書き出し</span>
+              </div>
+              <div class="export-actions">
+                <button id="btn-export-svg" type="button" class="action-btn action-btn-primary">
+                  📐 純粋SVGを保存
+                </button>
+                <button id="btn-export-png" type="button" class="action-btn">
+                  🖼 透過PNGを保存 (1024px)
+                </button>
+                <button id="btn-export-poster" type="button" class="action-btn">
+                  🔥 演出込みアートPNGを保存
+                </button>
+                <button id="btn-copy-json" type="button" class="action-btn">
+                  📋 パラメータJSONをコピー
+                </button>
+              </div>
+            </div>
+
+            <div class="control-block">
+              <div class="block-head">
+                <span class="block-title">紋帳（保存済みコレクション）</span>
+                <span class="block-sub">ローカル保存</span>
+              </div>
+              <div id="gallery-list" class="gallery-list"></div>
+            </div>
+          </section>
+        </div>
+      </aside>
+
+      <!-- Toast Feedback -->
+      <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+    </div>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
