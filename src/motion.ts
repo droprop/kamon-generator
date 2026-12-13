@@ -22,11 +22,13 @@ export interface EntranceElements {
 
 export interface RevealElements {
   ambientSvg: SVGSVGElement | null;
+  stageEl: HTMLElement;
   frame: HTMLElement;
   stageRing: SVGSVGElement;
   container: HTMLElement;
   inkCanvasEl: HTMLCanvasElement;
   incantEl: HTMLElement;
+  climaxFlashEl: HTMLElement;
   bloom: HTMLElement;
   shockEl: HTMLElement;
   shockOuterEl: HTMLElement;
@@ -503,10 +505,12 @@ export function resetRevealVisuals(els: RevealElements): void {
   const kamonSvg = els.container.querySelector('svg');
 
   const allTargets: Element[] = [
+    els.stageEl,
     els.frame,
     els.stageRing,
     els.inkCanvasEl,
     els.incantEl,
+    els.climaxFlashEl,
     els.bloom,
     els.shockEl,
     els.shockOuterEl,
@@ -530,6 +534,7 @@ export function resetRevealVisuals(els: RevealElements): void {
   els.burstLinesEl.replaceChildren();
 
   const steady: Element[] = [
+    els.stageEl,
     els.frame,
     els.stageRing,
     els.ownerEl,
@@ -546,10 +551,13 @@ export function resetRevealVisuals(els: RevealElements): void {
   gsap.set(steady, { clearProps: 'transform,filter,opacity' });
   gsap.set(els.inkCanvasEl, { opacity: 1, clearProps: 'opacity' });
 
-  gsap.set([els.incantEl, els.bloom, els.shockEl, els.shockOuterEl, els.sealRingEl, els.shineEl], {
-    opacity: 0,
-    clearProps: 'transform,filter',
-  });
+  gsap.set(
+    [els.incantEl, els.climaxFlashEl, els.bloom, els.shockEl, els.shockOuterEl, els.sealRingEl, els.shineEl],
+    {
+      opacity: 0,
+      clearProps: 'transform,filter',
+    },
+  );
   gsap.set(els.meiCutEl, {
     opacity: 0,
     clearProps: 'transform,transformOrigin',
@@ -595,7 +603,7 @@ export function createRevealTimeline(
   tl.set(hideAtStart, { opacity: 0 }, 0);
   tl.set(els.inkCanvasEl, { opacity: 1 }, 0);
   tl.set(
-    [els.incantEl, els.bloom, els.shockEl, els.shockOuterEl, els.sealRingEl, els.shineEl, els.meiCutEl],
+    [els.incantEl, els.climaxFlashEl, els.bloom, els.shockEl, els.shockOuterEl, els.sealRingEl, els.shineEl, els.meiCutEl],
     { opacity: 0 },
     0,
   );
@@ -667,19 +675,45 @@ export function createRevealTimeline(
     );
   }
 
-  // 打ち込みの圧縮と反発 + 決め + 二段流体解放 (t = climaxStart)
+  // 打ち込みの圧縮と強烈な反発 + マイクロシェイク + 全画面閃光 + 二段流体解放 (t = climaxStart)
   tl.to(
     els.frame,
     {
       keyframes: [
-        { scale: 0.96, duration: 0.08, ease: 'power2.in' },
-        { scale: 1.028, duration: 0.11, ease: 'power2.out' },
+        { scale: 0.92, duration: 0.07, ease: 'power2.in' },
+        { scale: 1.075, duration: 0.12, ease: 'power2.out' },
+        { scale: 0.985, duration: 0.1, ease: 'power1.inOut' },
         { scale: 1, duration: 0.24, ease: 'back.out(2.2)' },
       ],
       clearProps: 'transform',
     },
     climaxStart,
-  );
+  )
+    .to(
+      els.stageEl,
+      {
+        keyframes: [
+          { x: 3.5, y: -2.5, duration: 0.04 },
+          { x: -3, y: 2.5, duration: 0.045 },
+          { x: 2, y: -1.5, duration: 0.045 },
+          { x: 0, y: 0, duration: 0.05 },
+        ],
+        clearProps: 'transform',
+      },
+      climaxStart + 0.05,
+    )
+    .fromTo(
+      els.climaxFlashEl,
+      { opacity: 0, scale: 0.82 },
+      {
+        keyframes: [
+          { opacity: 0.78, scale: 1, duration: 0.08, ease: 'power2.out' },
+          { opacity: 0, scale: 1.18, duration: 0.44, ease: 'power2.out' },
+        ],
+        clearProps: 'transform',
+      },
+      climaxStart,
+    );
 
   tl.to(
     els.stageRing,
@@ -687,7 +721,7 @@ export function createRevealTimeline(
       rotation: 0,
       scale: 1,
       opacity: 1,
-      duration: 0.4,
+      duration: 0.42,
       ease: 'back.out(2.4)',
       clearProps: 'transform,opacity',
     },
@@ -695,22 +729,22 @@ export function createRevealTimeline(
   )
     .fromTo(
       els.shockEl,
-      { opacity: 0.92, scale: 0.92 },
-      { opacity: 0, scale: 1.32, duration: 0.56, ease: 'expo.out' },
+      { opacity: 0.96, scale: 0.92 },
+      { opacity: 0, scale: 1.95, duration: 0.65, ease: 'expo.out' },
       climaxStart,
     )
     .fromTo(
       els.shockOuterEl,
-      { opacity: 0.48, scale: 0.94 },
-      { opacity: 0, scale: 1.44, duration: 0.68, ease: 'expo.out' },
+      { opacity: 0.65, scale: 0.94 },
+      { opacity: 0, scale: 2.35, duration: 0.82, ease: 'expo.out' },
       climaxStart + 0.03,
     )
     .fromTo(
       burstPaths,
       { opacity: 0, scale: 0.55 },
       {
-        opacity: 0.88,
-        scale: 1.06,
+        opacity: 0.92,
+        scale: 1.12,
         duration: 0.16,
         ease: 'expo.out',
         stagger: { amount: 0.05, from: 'random' },
@@ -719,25 +753,25 @@ export function createRevealTimeline(
     )
     .to(
       burstPaths,
-      { opacity: 0, scale: 1.18, duration: 0.32, ease: 'power2.out' },
+      { opacity: 0, scale: 1.28, duration: 0.36, ease: 'power2.out' },
       climaxStart + 0.16,
     )
     .fromTo(
       els.bloom,
-      { opacity: 0, scale: 0.92 },
-      { opacity: 0.85, scale: 1.04, duration: 0.24, ease: 'power2.out' },
+      { opacity: 0, scale: 0.9 },
+      { opacity: 0.98, scale: 1.25, duration: 0.24, ease: 'power2.out' },
       climaxStart,
     )
     .to(
       els.bloom,
-      { opacity: 0, scale: 1.08, duration: 0.72, ease: 'power2.out' },
+      { opacity: 0, scale: 1.38, duration: 0.82, ease: 'power2.out' },
       climaxStart + 0.24,
     );
 
   if (els.ambientSvg) {
     tl.to(
       els.ambientSvg,
-      { rotation: '+=12', duration: 1.3, ease: 'expo.out' },
+      { rotation: '+=24', duration: 1.4, ease: 'expo.out' },
       climaxStart,
     );
   }
@@ -853,8 +887,9 @@ export function createRevealTimeline(
     kill(): void {
       tl.kill();
       els.burstLinesEl.replaceChildren();
+      gsap.set(els.stageEl, { clearProps: 'transform' });
       gsap.set(
-        [els.incantEl, els.bloom, els.shockEl, els.shockOuterEl, els.sealRingEl, els.shineEl],
+        [els.incantEl, els.climaxFlashEl, els.bloom, els.shockEl, els.shockOuterEl, els.sealRingEl, els.shineEl],
         { opacity: 0, clearProps: 'transform,filter' },
       );
       gsap.set(els.inkCanvasEl, { opacity: 1, clearProps: 'opacity' });

@@ -16,6 +16,7 @@ import {
   stepElementalClimaxSurge,
   type AuraState,
 } from './fluid';
+import { FXLayer } from './fx-layer';
 import {
   bloomDurationMs,
   brushDurationMs,
@@ -44,6 +45,8 @@ import {
 const GATE_MS = 400;
 
 const fluidCanvas = document.getElementById('fluid-canvas') as HTMLCanvasElement;
+const fxCanvas = document.getElementById('fx-canvas') as HTMLCanvasElement;
+const climaxFlashEl = document.getElementById('climax-flash') as HTMLElement;
 const ambientSvg = document.querySelector<SVGSVGElement>('.ambient svg');
 const emblemEl = document.querySelector('header .emblem') as HTMLElement;
 const riteEl = document.querySelector('header .rite') as HTMLElement;
@@ -96,6 +99,7 @@ interface State {
 let state: State | null = null;
 let ink: InkHandle | null = null;
 let fluid: FluidSimulation | null = null;
+let fxLayer: FXLayer | null = null;
 let revealCtrl: { kill(): void } | null = null;
 let invertCtrl: { cancel(): void } | null = null;
 let inputMotion: ReturnType<typeof setupInputMotion> | null = null;
@@ -109,11 +113,13 @@ const surgeState = createClimaxSurgeState();
 
 const revealEls: RevealElements = {
   ambientSvg,
+  stageEl,
   frame,
   stageRing: stageRingEl,
   container,
   inkCanvasEl: inkCanvas,
   incantEl,
+  climaxFlashEl,
   bloom,
   shockEl,
   shockOuterEl,
@@ -160,6 +166,42 @@ function inkStrokeCount(params: KamonParams): number {
   return Math.max(4, Math.min(8, params.symmetry));
 }
 
+/** 家紋ステージの画面座標・半径・正規化中心を取得する */
+function getStageMetrics(): {
+  cx: number;
+  cy: number;
+  radiusPx: number;
+  cxNorm: number;
+  cyNorm: number;
+} {
+  const vw = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 1);
+  const vh = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 1);
+  const rect = frame.getBoundingClientRect();
+  const valid = rect.width > 4 && rect.height > 4;
+  const cx = valid ? rect.left + rect.width * 0.5 : vw * 0.5;
+  const cy = valid ? rect.top + rect.height * 0.5 : vh * 0.44;
+  const radiusPx = valid ? Math.min(rect.width, rect.height) * 0.42 : Math.min(vw, vh) * 0.22;
+  return {
+    cx,
+    cy,
+    radiusPx,
+    cxNorm: clampVal(cx / vw, 0.05, 0.95),
+    cyNorm: clampVal(cy / vh, 0.05, 0.95),
+  };
+}
+
+function syncFlashOrigin(): ReturnType<typeof getStageMetrics> {
+  const m = getStageMetrics();
+  document.documentElement.style.setProperty('--flash-x', `${(m.cxNorm * 100).toFixed(2)}%`);
+  document.documentElement.style.setProperty('--flash-y', `${(m.cyNorm * 100).toFixed(2)}%`);
+  return m;
+}
+
+function setAwakenedState(awakened: boolean): void {
+  document.body.classList.toggle('is-awakened', awakened);
+  container.classList.toggle('is-awakened', awakened);
+}
+
 /** 紋の白=墨マスク画像を生成する（生成が失敗してもタイムライン側は継続） */
 function buildCrestMask(params: KamonParams): Promise<HTMLCanvasElement | undefined> {
   const maskBuilt = buildKamon(params, {
@@ -171,11 +213,14 @@ function buildCrestMask(params: KamonParams): Promise<HTMLCanvasElement | undefi
   return renderCrestMask(maskBuilt.pureSvgString, 360).catch(() => undefined);
 }
 
-/** 紋の銘・属性バッジ・読み・紋籍・由来をUIへ反映する */
+/** 紋の銘・属性バッジ・読み・紋籍・由来と属性テーマ色をUIへ反映する */
 function setTexts(): void {
   if (!state) return;
   const { name, params, element, generated } = state;
+  document.documentElement.style.setProperty('--elem-accent', element.accentHex);
+  document.documentElement.style.setProperty('--elem-flash', element.flashHex);
   result.style.setProperty('--elem-accent', element.accentHex);
+  result.style.setProperty('--elem-flash', element.flashHex);
 
   ownerEl.textContent = `「${name}」の紋`;
   elementBadgeEl.textContent = `属性 ${element.nameJa} ・ ${element.subtitleJa}`;
@@ -206,7 +251,7 @@ function renderPreviewStage(current: State): SVGSVGElement {
   return svg;
 }
 
-/** 属性に合わせた背面流体パラメータへ切り替え、前回の残滓を清める */
+/** 属性に合わせた背面流体パラメータへ切り替え、前回の残滓・FXを清める */
 function applyElementFluidSettings(element: ElementSpec): void {
   auraState.acc = 0;
   auraState.cursor = 0;
@@ -215,6 +260,7 @@ function applyElementFluidSettings(element: ElementSpec): void {
   surgeState.elapsed = 0;
   surgeState.waveAcc = 0;
   surgeState.phase = 0;
+  fxLayer?.clear();
   if (!fluid) return;
   fluid.clear();
   fluid.setSettings({
@@ -223,6 +269,24 @@ function applyElementFluidSettings(element: ElementSpec): void {
     viscosity: element.viscosity,
     bloomIntensity: element.bloomIntensity,
   });
+}
+
+function fireClimaxSpectacle(current: State): void {
+  const m = syncFlashOrigin();
+  auraReady = true;
+  setAwakenedState(true);
+  if (fluid) {
+    startElementalClimaxSurge(fluid, current.generated.samplePoints, frame, current.element, surgeState);
+  }
+  if (fxLayer) {
+    fxLayer.triggerElementalBurst(
+      m.cx,
+      m.cy,
+      m.radiusPx,
+      current.generated.samplePoints,
+      current.element,
+    );
+  }
 }
 
 async function draw(withCeremony: boolean): Promise<void> {
@@ -238,6 +302,7 @@ async function draw(withCeremony: boolean): Promise<void> {
   stageInteractive?.stop();
 
   auraReady = false;
+  setAwakenedState(false);
   applyElementFluidSettings(current.element);
 
   const animated = withCeremony && !reducedMotion();
@@ -262,15 +327,15 @@ async function draw(withCeremony: boolean): Promise<void> {
   const isFirstReveal = !revealed;
   revealed = true;
   revealResultContainer(result, stageEl, isFirstReveal);
+  syncFlashOrigin();
 
   if (!animated) {
     resetRevealVisuals(revealEls);
     stageInteractive?.start();
-    if (!reducedMotion() && fluid) {
-      auraReady = true;
+    if (!reducedMotion()) {
       requestAnimationFrame(() => {
-        if (seq === drawSeq && state && fluid) {
-          startElementalClimaxSurge(fluid, state.generated.samplePoints, frame, state.element, surgeState);
+        if (seq === drawSeq && state) {
+          fireClimaxSpectacle(state);
         }
       });
     }
@@ -322,9 +387,8 @@ async function draw(withCeremony: boolean): Promise<void> {
     n: current.params.symmetry,
     burstColors: current.element.burstColors,
     onClimax: () => {
-      if (seq !== drawSeq || !fluid || !state) return;
-      auraReady = true;
-      startElementalClimaxSurge(fluid, state.generated.samplePoints, frame, state.element, surgeState);
+      if (seq !== drawSeq || !state) return;
+      fireClimaxSpectacle(state);
     },
     onFoilReady: () => {
       if (seq === drawSeq) {
@@ -368,7 +432,7 @@ form.addEventListener('submit', (e) => {
   }
 });
 
-// 純粋な家紋単体 PNG 書き出し（背面流体エフェクトと分離）
+// 純粋な家紋単体 PNG 書き出し（背面流体・FXエフェクトと分離）
 saveBtn.addEventListener('click', () => {
   if (!state) return;
   const colors = purePngColors(state.inverted);
@@ -384,7 +448,7 @@ saveBtn.addEventListener('click', () => {
     });
 });
 
-// 純粋な家紋単体 SVG 書き出し（背面流体エフェクトと分離）
+// 純粋な家紋単体 SVG 書き出し（背面流体・FXエフェクトと分離）
 saveSvgBtn.addEventListener('click', () => {
   if (!state) return;
   try {
@@ -434,28 +498,45 @@ invertBtn.addEventListener('click', () => {
       result.hidden = false;
       revealed = true;
       auraReady = true;
+      setAwakenedState(true);
       resetRevealVisuals(revealEls);
     },
     () => {
       invertCtrl = null;
       stageInteractive?.start();
       stageInteractive?.sweepFoil();
-      if (fluid && !reducedMotion()) {
-        burstElementalContour(fluid, current.generated.samplePoints, frame, current.element);
+      if (!reducedMotion()) {
+        const m = syncFlashOrigin();
+        if (fluid) {
+          burstElementalContour(fluid, current.generated.samplePoints, frame, current.element);
+        }
+        if (fxLayer) {
+          fxLayer.triggerElementalBurst(
+            m.cx,
+            m.cy,
+            m.radiusPx,
+            current.generated.samplePoints,
+            current.element,
+          );
+        }
       }
     },
   );
 });
 
-/* ---------------- 背面属性流体メインループ ---------------- */
+/* ---------------- 背面属性流体 + 全画面FX メインループ ---------------- */
 
-function initFluidLayer(): void {
+function initVisualLayers(): void {
   fluid = new FluidSimulation(fluidCanvas);
   fluid.init();
   fluid.resize(window.innerWidth, window.innerHeight);
 
+  fxLayer = new FXLayer(fxCanvas);
+  fxLayer.resize(window.innerWidth, window.innerHeight);
+
   window.addEventListener('resize', () => {
     fluid?.resize(window.innerWidth, window.innerHeight);
+    fxLayer?.resize(window.innerWidth, window.innerHeight);
   });
 
   let lastFrameMs = performance.now();
@@ -472,6 +553,7 @@ function initFluidLayer(): void {
       const timeSec = nowMs / 1000;
 
       if (state && auraReady && !reducedMotion()) {
+        const m = getStageMetrics();
         const surgeRender = stepElementalClimaxSurge(
           fluid,
           state.generated.samplePoints,
@@ -490,14 +572,32 @@ function initFluidLayer(): void {
             timeSec,
             auraState,
           );
+          fxLayer?.emitElementalAmbient(
+            m.cx,
+            m.cy,
+            m.radiusPx,
+            state.generated.samplePoints,
+            state.element,
+            dt,
+            timeSec,
+          );
         }
         fluid.step(dt, timeSec);
         fluid.render(timeSec, {
+          primaryRgb: state.element.primaryRgb,
+          secondaryRgb: state.element.secondaryRgb,
           highlightRgb: state.element.highlightRgb,
+          atmosphereRgb: state.element.atmosphereRgb,
+          elementMode: state.element.modeIndex,
+          awaken: surgeRender.awaken,
+          flash: surgeRender.flash,
+          stageCenter: [m.cxNorm, m.cyNorm],
           bloomIntensity: surgeRender.bloomIntensity,
           opacityGain: surgeRender.opacityGain,
           bloom: surgeRender.bloomIntensity > 0.005,
         });
+        fxLayer?.step(dt);
+        fxLayer?.render(timeSec);
       }
     } else {
       lastFrameMs = nowMs;
@@ -557,13 +657,15 @@ function renderGallery(): void {
 const query = new URLSearchParams(location.search);
 if (query.get('debug') === 'gallery') {
   fluidCanvas.hidden = true;
+  fxCanvas.hidden = true;
+  climaxFlashEl.hidden = true;
   renderGallery();
 } else {
   inputMotion = setupInputMotion(input, inputWrap, inputLineActive);
   primaryBtnMotion = setupMagneticPrimaryButton(generateBtn);
   setupActionButtons([saveBtn, saveSvgBtn, shareBtn, invertBtn]);
   stageInteractive = createStageInteractive(frame, stageRingEl, shineEl);
-  initFluidLayer();
+  initVisualLayers();
   scheduleWarm();
 
   const initial = query.get('n');

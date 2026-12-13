@@ -9,6 +9,7 @@ import {
   stepElementalClimaxSurge,
   type AuraState,
 } from '../src/fluid';
+import { FXLayer } from '../src/fx-layer';
 import { buildKamon } from '../src/kamon-engine';
 import { generateKamon } from '../src/params';
 
@@ -26,9 +27,12 @@ describe('ELEMENTS & MOTIF_ELEMENT', () => {
       expect(e.nameJa.length).toBeGreaterThan(0);
       expect(e.subtitleJa.length).toBeGreaterThan(0);
       expect(e.accentHex).toMatch(/^#[0-9a-fA-F]{6}$/);
+      expect(e.flashHex).toMatch(/^#[0-9a-fA-F]{6}$/);
+      expect(e.modeIndex).toBe(expectedElements.indexOf(id));
       expect(e.burstColors).toHaveLength(2);
+      expect(e.particleColors).toHaveLength(4);
 
-      for (const rgb of [e.primaryRgb, e.secondaryRgb, e.highlightRgb]) {
+      for (const rgb of [e.primaryRgb, e.secondaryRgb, e.highlightRgb, e.atmosphereRgb]) {
         expect(rgb).toHaveLength(3);
         for (const c of rgb) {
           expect(Number.isFinite(c)).toBe(true);
@@ -178,21 +182,109 @@ describe('FluidSimulation', () => {
       startElementalClimaxSurge(sim, built.samplePoints, fakeFrame, elem, surge);
       expect(surge.active).toBe(true);
 
-      let lastRender = { bloomIntensity: 0, opacityGain: 0 };
-      for (let stepIdx = 0; stepIdx < 30; stepIdx++) {
+      let lastRender = { bloomIntensity: 0, opacityGain: 0, awaken: 0, flash: 0 };
+      for (let stepIdx = 0; stepIdx < 38; stepIdx++) {
         lastRender = stepElementalClimaxSurge(sim, built.samplePoints, fakeFrame, elem, 0.04, surge);
         expect(Number.isFinite(lastRender.bloomIntensity)).toBe(true);
         expect(Number.isFinite(lastRender.opacityGain)).toBe(true);
+        expect(Number.isFinite(lastRender.awaken)).toBe(true);
+        expect(Number.isFinite(lastRender.flash)).toBe(true);
         expect(lastRender.bloomIntensity).toBeGreaterThan(0);
         expect(lastRender.opacityGain).toBeGreaterThan(0);
+        expect(lastRender.awaken).toBeGreaterThanOrEqual(0);
+        expect(lastRender.awaken).toBeLessThanOrEqual(1);
         sim.step(0.016, stepIdx * 0.04);
       }
 
       expect(surge.active).toBe(false);
+      expect(lastRender.awaken).toBe(1);
+      expect(lastRender.flash).toBe(0);
       expect(lastRender.bloomIntensity).toBeCloseTo(elem.bloomIntensity, 4);
       expect(lastRender.opacityGain).toBeCloseTo(elem.opacityGain, 4);
       sim.clear();
     }
     sim.dispose();
+  });
+});
+
+describe('FXLayer', () => {
+  function createMockFxCanvas() {
+    const clearRect = vi.fn();
+    const stroke = vi.fn();
+    const fill = vi.fn();
+    const ctx = {
+      clearRect,
+      stroke,
+      fill,
+      fillStyle: '',
+      strokeStyle: '',
+      globalAlpha: 1,
+      lineWidth: 1,
+      lineCap: 'butt',
+      lineJoin: 'miter',
+      save: () => {},
+      restore: () => {},
+      setTransform: () => {},
+      translate: () => {},
+      rotate: () => {},
+      scale: () => {},
+      beginPath: () => {},
+      moveTo: () => {},
+      lineTo: () => {},
+      quadraticCurveTo: () => {},
+      arc: () => {},
+      rect: () => {},
+      closePath: () => {},
+    };
+    const canvas = {
+      width: 1280,
+      height: 800,
+      clientWidth: 1280,
+      clientHeight: 800,
+      getContext: (type: string) => (type === '2d' ? ctx : null),
+    } as unknown as HTMLCanvasElement;
+    return { canvas, clearRect, stroke, fill };
+  }
+
+  it('canvas が null でも例外を投げずに安全に動作する', () => {
+    const fx = new FXLayer(null);
+    fx.resize(1024, 768);
+    fx.triggerElementalBurst(512, 320, 140, [], ELEMENTS.fire);
+    fx.emitElementalAmbient(512, 320, 140, [], ELEMENTS.thunder, 0.016, 1.0);
+    fx.step(0.016);
+    fx.render(1.0);
+    fx.clear();
+    expect(fx.getCounts()).toEqual({ particles: 0, ripples: 0, bolts: 0, rays: 0 });
+  });
+
+  it('全5属性でバースト・環境粒子・稲妻・波紋・スピードレイを描画しクリアできる', () => {
+    const { canvas, clearRect, stroke, fill } = createMockFxCanvas();
+    const fx = new FXLayer(canvas);
+    const built = buildKamon(generateKamon('紫式部'), {
+      ink: '#211c14',
+      paper: '#fbf8ee',
+      solidBg: false,
+    });
+
+    const ids: ElementId[] = ['fire', 'thunder', 'water', 'wind', 'blossom'];
+    for (const id of ids) {
+      const elem = ELEMENTS[id];
+      fx.triggerElementalBurst(640, 360, 150, built.samplePoints, elem);
+      const afterBurst = fx.getCounts();
+      expect(afterBurst.particles).toBeGreaterThanOrEqual(140);
+      expect(afterBurst.ripples).toBe(3);
+      expect(afterBurst.rays).toBe(24);
+      expect(afterBurst.bolts).toBe(id === 'thunder' ? 8 : 0);
+
+      fx.emitElementalAmbient(640, 360, 150, built.samplePoints, elem, 0.25, 2.5);
+      fx.step(0.05);
+      fx.render(2.5);
+      fx.clear();
+      expect(fx.getCounts()).toEqual({ particles: 0, ripples: 0, bolts: 0, rays: 0 });
+    }
+
+    expect(clearRect).toHaveBeenCalled();
+    expect(stroke).toHaveBeenCalled();
+    expect(fill).toHaveBeenCalled();
   });
 });
