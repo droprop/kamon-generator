@@ -436,16 +436,19 @@ export function revealResultContainer(
   );
 }
 
-/** 決めの瞬間に放射状に走る墨と古金の集中線を生成する */
+/** 決めの瞬間に放射状に走る集中線を生成する */
 export function populateBurstLines(
   svg: SVGSVGElement,
   seed: number,
   n: number,
+  colors?: [string, string],
 ): SVGPathElement[] {
   svg.replaceChildren();
   const rng = mulberry32(seed ^ 0x27d4eb2d);
   const count = Math.max(12, n * 2);
   const paths: SVGPathElement[] = [];
+  const primaryCol = colors?.[0] ?? '#211c14';
+  const secondaryCol = colors?.[1] ?? '#8f7536';
 
   for (let i = 0; i < count; i++) {
     const a = ((Math.PI * 2) / count) * i + (rng() - 0.5) * 0.22;
@@ -476,7 +479,7 @@ export function populateBurstLines(
 
     const el = document.createElementNS(SVG_NS, 'path');
     el.setAttribute('d', d);
-    el.setAttribute('fill', rng() < 0.25 ? '#8f7536' : '#211c14');
+    el.setAttribute('fill', rng() < 0.25 ? secondaryCol : primaryCol);
     el.setAttribute('opacity', '0');
     el.style.transformOrigin = '100px 100px';
     svg.appendChild(el);
@@ -545,6 +548,8 @@ export function createRevealTimeline(
     climaxAtMs: number;
     seed: number;
     n: number;
+    burstColors?: [string, string];
+    onClimax?: () => void;
     onFoilReady: () => void;
   },
 ): { kill(): void } {
@@ -553,7 +558,7 @@ export function createRevealTimeline(
   const climaxStart = Math.max(0, climaxSec - 0.08);
   const mobile = window.matchMedia('(max-width: 600px)').matches;
 
-  const burstPaths = populateBurstLines(els.burstLinesEl, opts.seed, opts.n);
+  const burstPaths = populateBurstLines(els.burstLinesEl, opts.seed, opts.n, opts.burstColors);
   const kamonSvg = els.container.querySelector('svg');
   const nameSpans = Array.from(els.nameEl.querySelectorAll('span'));
 
@@ -679,6 +684,9 @@ export function createRevealTimeline(
       { rotation: '+=12', duration: 1.35, ease: 'expo.out' },
       climaxStart,
     );
+  }
+  if (opts.onClimax) {
+    tl.call(opts.onClimax, [], climaxStart);
   }
 
   // 完成 SVG への手渡し
@@ -1009,4 +1017,66 @@ export function showToast(toastEl: HTMLElement, message: string): void {
       { xPercent: -50, x: 0, y: -6, opacity: 0, duration: 0.26, ease: 'power2.in' },
       '+=2.0',
     );
+}
+
+/** 流体調律パネルの開閉アニメーション制御 */
+export function setupFluidPanelMotion(
+  panel: HTMLElement,
+  toggleBtn: HTMLButtonElement,
+  closeBtn: HTMLButtonElement,
+): { setOpen(open: boolean, instant?: boolean): void; isOpen(): boolean } {
+  let openState = false;
+
+  const applyOpen = (open: boolean, instant = false): void => {
+    openState = open;
+    panel.classList.toggle('is-open', open);
+    panel.setAttribute('aria-hidden', String(!open));
+    toggleBtn.setAttribute('aria-expanded', String(open));
+    gsap.killTweensOf(panel);
+
+    const mobile = window.matchMedia('(max-width: 720px)').matches;
+    if (instant || reducedMotion()) {
+      gsap.set(panel, {
+        x: 0,
+        y: 0,
+        opacity: open ? 1 : 0,
+        pointerEvents: open ? 'auto' : 'none',
+      });
+      return;
+    }
+
+    if (open) {
+      gsap.set(panel, { pointerEvents: 'auto' });
+      gsap.fromTo(
+        panel,
+        mobile ? { y: 20, x: 0, opacity: 0 } : { x: 24, y: 0, opacity: 0 },
+        { x: 0, y: 0, opacity: 1, duration: 0.38, ease: 'power3.out', clearProps: 'transform' },
+      );
+    } else {
+      gsap.to(panel, {
+        x: mobile ? 0 : 22,
+        y: mobile ? 18 : 0,
+        opacity: 0,
+        duration: 0.24,
+        ease: 'power2.in',
+        onComplete: () => {
+          if (!openState) {
+            gsap.set(panel, { pointerEvents: 'none' });
+          }
+        },
+      });
+    }
+  };
+
+  toggleBtn.addEventListener('click', () => applyOpen(!openState));
+  closeBtn.addEventListener('click', () => applyOpen(false));
+
+  return {
+    setOpen(open: boolean, instant = false): void {
+      applyOpen(open, instant);
+    },
+    isOpen(): boolean {
+      return openState;
+    },
+  };
 }

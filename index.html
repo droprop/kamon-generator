@@ -7,7 +7,7 @@
     <meta name="description" content="名前を入力すると、世界にひとつの紋様が生まれます。同じ名前からは必ず同じ紋が。家紋風のジェネラティブデザイン。" />
     <link rel="canonical" href="https://kamon.rndesk.day/" />
     <meta name="google-site-verification" content="lZom6HvdqOdzd7QAFrudOzAiDTQvMDEQpq-CpJMmRYU" />
-    <meta name="theme-color" content="#f1ead8" />
+    <meta name="theme-color" content="#0a090e" />
     <meta property="og:title" content="あなたの紋" />
     <meta property="og:description" content="名前から生まれる、世界にひとつの紋様。" />
     <meta property="og:type" content="website" />
@@ -29,7 +29,7 @@
     -->
     <style>
       html {
-        background: #f1ead8;
+        background: #0a090e;
       }
     </style>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -51,14 +51,17 @@
     <style>
       /* CSSロード遅延による画面のホワイトフラッシュ(真っ白になる現象)を防ぐためのベース背景色 */
       html {
-        background-color: #fbf8ee;
+        background-color: #0a090e;
       }
       body {
         background-color: transparent;
       }
     </style>
   </head>
-  <body>
+  <body data-theme="gold">
+    <!-- Layer 1: 背面フルサイズ WebGL2 2D 流体エフェクト(pointer-events: none) -->
+    <canvas id="fluid-canvas" class="fluid-canvas" aria-hidden="true"></canvas>
+
     <!-- 環境光: 紋の作図を思わせるコンパス円がゆっくりと巡る -->
     <div class="ambient" aria-hidden="true">
       <svg viewBox="0 0 1000 1000">
@@ -144,14 +147,23 @@
         <p id="kamon-owner"></p>
         <p id="kamon-meta"></p>
         <div class="actions">
-          <button type="button" id="save-btn">
+          <button type="button" id="save-btn" title="単体家紋を1200px PNGとして保存">
             <span class="action-fill" aria-hidden="true"></span>
             <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 4v11" />
               <path d="m7.5 11.5 4.5 4.5 4.5-4.5" />
               <path d="M4.5 18.5h15" />
             </svg>
-            <span class="btn-text">画像を保存</span>
+            <span class="btn-text">PNG保存</span>
+          </button>
+          <button type="button" id="save-svg-btn" title="純粋な家紋ベクターSVGを保存">
+            <span class="action-fill" aria-hidden="true"></span>
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="4" y="4" width="16" height="16" rx="2" />
+              <path d="M8 12h8" />
+              <path d="M12 8v8" />
+            </svg>
+            <span class="btn-text">SVG保存</span>
           </button>
           <button type="button" id="share-btn">
             <span class="action-fill" aria-hidden="true"></span>
@@ -180,6 +192,109 @@
         </p>
       </footer>
     </main>
+
+    <!-- 流体・演出調律ドロワー -->
+    <button
+      type="button"
+      id="fluid-panel-toggle"
+      class="fluid-panel-toggle"
+      aria-expanded="false"
+      aria-controls="fluid-panel"
+    >
+      <svg class="toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 7h16" />
+        <path d="M4 17h16" />
+        <circle cx="9" cy="7" r="2.2" fill="currentColor" stroke="none" />
+        <circle cx="15" cy="17" r="2.2" fill="currentColor" stroke="none" />
+      </svg>
+      <span>流体調律</span>
+      <span id="fluid-badge-pill" class="fluid-badge">WebGL2</span>
+    </button>
+
+    <aside id="fluid-panel" class="fluid-panel" aria-label="流体エフェクト設定" aria-hidden="true">
+      <div class="fluid-panel-head">
+        <div class="fluid-panel-title-wrap">
+          <span class="fluid-panel-title">流体・演出調律</span>
+          <span id="fluid-backend-badge" class="fluid-badge">WebGL2 GPU</span>
+        </div>
+        <button type="button" id="fluid-panel-close" class="fluid-panel-close" aria-label="調律パネルを閉じる">×</button>
+      </div>
+
+      <div class="fluid-section">
+        <div class="fluid-label-row">
+          <span class="fluid-label">テーマ</span>
+        </div>
+        <div id="theme-switcher" class="theme-switcher" role="group" aria-label="色彩テーマ">
+          <button type="button" class="theme-btn is-active" data-theme="gold" aria-pressed="true">
+            <span class="theme-swatch swatch-gold" aria-hidden="true"></span>
+            <span class="theme-name">漆黒×金箔</span>
+          </button>
+          <button type="button" class="theme-btn" data-theme="crimson" aria-pressed="false">
+            <span class="theme-swatch swatch-crimson" aria-hidden="true"></span>
+            <span class="theme-name">紅蓮の炎</span>
+          </button>
+          <button type="button" class="theme-btn" data-theme="indigo" aria-pressed="false">
+            <span class="theme-swatch swatch-indigo" aria-hidden="true"></span>
+            <span class="theme-name">深藍の霧</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="fluid-section">
+        <label class="plume-switch" for="plume-toggle">
+          <span class="plume-meta">
+            <span class="fluid-label">常時プルーム</span>
+            <span id="plume-flavor" class="plume-flavor">金煙・燻り</span>
+          </span>
+          <span class="switch-control">
+            <input id="plume-toggle" type="checkbox" checked />
+            <span class="switch-track" aria-hidden="true"></span>
+          </span>
+        </label>
+      </div>
+
+      <div class="fluid-section">
+        <div class="fluid-slider">
+          <div class="fluid-label-row">
+            <label for="range-dissipation" class="fluid-label">
+              余韻の残り具合 <small class="tech-key">dyeDissipation</small>
+            </label>
+            <span id="val-dissipation" class="fluid-val">0.65</span>
+          </div>
+          <input id="range-dissipation" type="range" min="0.15" max="2.40" step="0.05" value="0.65" />
+          <div class="slider-hints" aria-hidden="true">
+            <span>長く残る</span>
+            <span>素早く消える</span>
+          </div>
+        </div>
+
+        <div class="fluid-slider">
+          <div class="fluid-label-row">
+            <label for="range-curl" class="fluid-label">
+              渦の強さ <small class="tech-key">curl</small>
+            </label>
+            <span id="val-curl" class="fluid-val">30</span>
+          </div>
+          <input id="range-curl" type="range" min="0" max="60" step="1" value="30" />
+        </div>
+
+        <div class="fluid-slider">
+          <div class="fluid-label-row">
+            <label for="range-bloom" class="fluid-label">
+              ブルーム強度 <small class="tech-key">bloom</small>
+            </label>
+            <span id="val-bloom" class="fluid-val">0.82</span>
+          </div>
+          <input id="range-bloom" type="range" min="0" max="1.50" step="0.02" value="0.82" />
+        </div>
+      </div>
+
+      <div class="fluid-quick-actions">
+        <button type="button" id="fluid-burst-btn" class="fluid-action-btn">紋から噴出</button>
+        <button type="button" id="fluid-clear-btn" class="fluid-action-btn">流体を清める</button>
+      </div>
+    </aside>
+
     <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

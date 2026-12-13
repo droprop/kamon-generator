@@ -1,21 +1,90 @@
 /*
- * あなたの紋 — 「紋帳の昼」
- * 生成りの和紙の明るい地に、紋場の白い紙が一枚重なって浮かぶ。
- * 罫と環境光は古金、落款と主動作は朱、文字は墨。
+ * あなたの紋 — リアルタイム2D流体 × 家紋ステージ
+ * Layer 1 (背面): WebGL2 / Canvas2D 流体エフェクト
+ * Layer 2 (前面): 透過家紋 SVG + 結界環 + 和モダンUI + 流体調律ドロワー
  */
 
-:root {
-  --ji-high: #f8f3e7; /* 光の当たる和紙 */
-  --ji: #f1ead8; /* 生成りの地 */
-  --ji-deep: #e4d9bf; /* 端の陰り */
-  --washi: #fbf8ee; /* 紋場の白い紙 */
-  --sumi: #211c14; /* 墨 */
-  --shu: #bc4232; /* 朱(落款・主動作) */
-  --shu-deep: #99291d;
-  --kin: #8f7536; /* 古金(罫・銘) */
-  --text: #2a241a;
-  --dim: #8a8068;
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.5 0 0 0 0 0.46 0 0 0 0 0.38 0 0 0 0.6 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+:root,
+body[data-theme='gold'] {
+  --ji: #0a090e;
+  --washi: #f6efe0;
+  --sumi: #0e0d14;
+  --shu: #c94432;
+  --shu-deep: #8f261a;
+  --kin: #e5b85c;
+  --accent-strong: #ffe7a8;
+  --accent-soft: rgba(229, 184, 92, 0.16);
+  --accent-border: rgba(229, 184, 92, 0.42);
+  --text: #f6efe0;
+  --dim: rgba(246, 239, 224, 0.68);
+  --btn-top: #cf4a39;
+  --btn-mid: #bc4232;
+  --btn-bot: #91261a;
+  --btn-text-col: #fbf4e4;
+  --btn-shadow: rgba(188, 66, 50, 0.46);
+  --crest-shadow: drop-shadow(0 0 22px rgba(229, 184, 92, 0.28));
+  --stage-tint: radial-gradient(circle at 50% 45%, rgba(22, 19, 30, 0.42), rgba(10, 9, 14, 0.62));
+  --stage-inner-glow: rgba(229, 184, 92, 0.18);
+  --bloom-rgba: rgba(229, 184, 92, 0.26);
+  --panel-bg: rgba(14, 13, 19, 0.8);
+  --panel-elevated: rgba(26, 24, 34, 0.78);
+  --panel-border: rgba(255, 240, 200, 0.15);
+  --rule-color: rgba(246, 239, 224, 0.28);
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.8 0 0 0 0 0.72 0 0 0 0 0.55 0 0 0 0.5 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+body[data-theme='crimson'] {
+  --ji: #100709;
+  --washi: #fff1e4;
+  --sumi: #14080a;
+  --shu: #e54822;
+  --shu-deep: #9e210e;
+  --kin: #ff8a4c;
+  --accent-strong: #ffd6ab;
+  --accent-soft: rgba(255, 107, 61, 0.18);
+  --accent-border: rgba(255, 138, 76, 0.46);
+  --text: #fff1e4;
+  --dim: rgba(255, 241, 228, 0.7);
+  --btn-top: #ff7040;
+  --btn-mid: #e54822;
+  --btn-bot: #a6220e;
+  --btn-text-col: #fff6eb;
+  --btn-shadow: rgba(229, 72, 34, 0.5);
+  --crest-shadow: drop-shadow(0 0 24px rgba(255, 92, 42, 0.34));
+  --stage-tint: radial-gradient(circle at 50% 45%, rgba(30, 12, 14, 0.4), rgba(14, 6, 8, 0.62));
+  --stage-inner-glow: rgba(255, 107, 61, 0.22);
+  --bloom-rgba: rgba(255, 92, 40, 0.28);
+  --panel-bg: rgba(20, 10, 11, 0.82);
+  --panel-elevated: rgba(36, 17, 18, 0.8);
+  --panel-border: rgba(255, 190, 150, 0.16);
+  --rule-color: rgba(255, 241, 228, 0.28);
+}
+
+body[data-theme='indigo'] {
+  --ji: #061124;
+  --washi: #eaf6ff;
+  --sumi: #071326;
+  --shu: #3a9ce8;
+  --shu-deep: #155992;
+  --kin: #52c4ff;
+  --accent-strong: #d4f1ff;
+  --accent-soft: rgba(82, 196, 255, 0.16);
+  --accent-border: rgba(127, 212, 255, 0.44);
+  --text: #eaf6ff;
+  --dim: rgba(234, 246, 255, 0.7);
+  --btn-top: #4eb8f7;
+  --btn-mid: #2888cc;
+  --btn-bot: #14578f;
+  --btn-text-col: #f2faff;
+  --btn-shadow: rgba(52, 158, 232, 0.46);
+  --crest-shadow: drop-shadow(0 0 22px rgba(82, 196, 255, 0.32));
+  --stage-tint: radial-gradient(circle at 50% 45%, rgba(12, 28, 54, 0.4), rgba(5, 14, 30, 0.62));
+  --stage-inner-glow: rgba(82, 196, 255, 0.22);
+  --bloom-rgba: rgba(82, 196, 255, 0.26);
+  --panel-bg: rgba(8, 18, 36, 0.8);
+  --panel-elevated: rgba(16, 34, 64, 0.78);
+  --panel-border: rgba(160, 225, 255, 0.16);
+  --rule-color: rgba(234, 246, 255, 0.28);
 }
 
 * {
@@ -27,46 +96,36 @@
   display: none !important;
 }
 
-/*
- * 地のグラデーションは html(=文書全体の高さ)に敷く。
- * body に敷くと描画基準がビューポート1枚分になり、スクロール先で
- * グラデーションが途切れて地色との継ぎ目が見えてしまう。
- */
 html {
   min-height: 100%;
-  /* 環境光や飛墨レイヤーが画面外へ張り出しても横スクロールさせない
-     (body だけの overflow-x:hidden では html がスクロールしてしまう) */
   overflow-x: hidden;
-  background:
-    radial-gradient(120% 90% at 50% -10%, var(--ji-high) 0%, var(--ji) 52%, var(--ji-deep) 100%)
-    var(--ji);
+  background: var(--ji);
+  transition: background-color 0.4s ease;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
   color: var(--text);
+  background: transparent;
   font-family: 'Shippori Mincho B1', 'Hiragino Mincho ProN', 'Yu Mincho', YuMincho,
     'Noto Serif JP', serif;
   font-weight: 400;
   line-height: 1.8;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
+  transition: color 0.35s ease;
 }
 
-/*
- * 紙肌のような粒子をごく薄く全面に。
- * 注意: ここに mix-blend-mode を使うと、何かが動くたびに全画面ブレンドが
- * 毎フレーム走り GPU を食い潰す。通常合成 + 低不透明度で質感だけ出す。
- */
+/* 微細な紙・漆の質感 */
 body::before {
   content: '';
   position: fixed;
   inset: 0;
   background: var(--grain);
-  opacity: 0.05;
+  opacity: 0.032;
   pointer-events: none;
-  z-index: 2;
+  z-index: 1;
 }
 
 ::selection {
@@ -80,6 +139,18 @@ body::before {
   border-radius: 2px;
 }
 
+/* ---------- Layer 1: 背面リアルタイム2D流体 ---------- */
+
+.fluid-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  display: block;
+}
+
 /* ---------- 環境光: 巡るコンパス円 ---------- */
 
 .ambient {
@@ -88,30 +159,30 @@ body::before {
   display: grid;
   place-items: center;
   pointer-events: none;
-  overflow: hidden; /* 165vmin のコンパスを画面内にクリップ(横スクロール防止) */
-  z-index: 0;
+  overflow: hidden;
+  z-index: 1;
+  opacity: 0.42;
 }
 
-/*
- * 静止画として一度だけ描く。
- * 以前はここを無限回転させていたが、画面の1.65倍の巨大レイヤーを
- * 常時コンポジットさせ続けることになり、待機中でも GPU を占有していた。
- */
 .ambient svg {
   width: 165vmin;
   height: 165vmin;
   flex: none;
 }
 
-/* ---------- レイアウト ---------- */
+.ambient svg g:first-child {
+  stroke: var(--kin);
+  transition: stroke 0.35s ease;
+}
 
-/* 縦の余白は画面の高さに連動させ、低いモニタでは自動で詰める */
+/* ---------- レイアウト(Layer 2 前面) ---------- */
+
 main {
   position: relative;
-  z-index: 1;
-  max-width: 34rem;
+  z-index: 2;
+  max-width: 35rem;
   margin: 0 auto;
-  padding: clamp(1.4rem, 4.5vh, 3.2rem) 1.5rem 3rem;
+  padding: clamp(1.4rem, 4.5vh, 3.2rem) 1.5rem 3.2rem;
   text-align: center;
 }
 
@@ -120,6 +191,7 @@ main {
   margin: 0 auto 0.8rem;
   color: var(--kin);
   opacity: 0.95;
+  transition: color 0.35s ease;
 }
 
 .emblem svg {
@@ -135,6 +207,7 @@ main {
   text-indent: 0.6em;
   color: var(--kin);
   margin: 0 0 0.55rem;
+  transition: color 0.35s ease;
 }
 
 h1 {
@@ -147,6 +220,7 @@ h1 {
   text-indent: 0;
   margin: 0 0 0.8rem;
   color: var(--text);
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.45);
 }
 
 h1 .char {
@@ -163,15 +237,14 @@ header {
   margin-bottom: clamp(1.3rem, 3.2vh, 2.4rem);
 }
 
-/* 筆の一条(両端が細る斬撃形)の罫 */
+/* 筆の一条(両端が細る発光罫線) */
 .header-rule {
   display: block;
-  width: 11rem;
-  height: 5px;
+  width: 11.5rem;
+  height: 2px;
   margin: 1.3rem auto 0;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 6' preserveAspectRatio='none'%3E%3Cpath d='M0 3 Q100 0 200 3 Q100 6 0 3 Z' fill='%23211c14'/%3E%3C/svg%3E")
-    center / 100% 100% no-repeat;
-  opacity: 0.45;
+  background: linear-gradient(90deg, transparent, var(--kin), transparent);
+  opacity: 0.72;
   transform-origin: center;
 }
 
@@ -182,7 +255,6 @@ form {
   flex-direction: column;
   gap: 1.2rem;
   align-items: center;
-  /* 結界環が紋場の上へ張り出すぶん、ボタンとの間は広めに取る */
   margin-bottom: clamp(2.2rem, 5.5vh, 3.6rem);
 }
 
@@ -196,7 +268,7 @@ form {
   position: absolute;
   width: 9px;
   height: 9px;
-  border-color: rgba(143, 117, 54, 0.72);
+  border-color: var(--kin);
   opacity: 0;
   pointer-events: none;
 }
@@ -227,7 +299,7 @@ form {
   border: none;
   border-radius: 0;
   outline: none;
-  caret-color: var(--shu);
+  caret-color: var(--kin);
   background: transparent;
 }
 
@@ -236,31 +308,31 @@ form {
   left: 0;
   right: 0;
   bottom: 0;
-  height: 3px;
   pointer-events: none;
-  background: center / 100% 100% no-repeat;
 }
 
 .input-line.base {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 4' preserveAspectRatio='none'%3E%3Cpath d='M0 2 Q180 0 360 2 Q180 4 0 2 Z' fill='%23211c14' fill-opacity='0.42'/%3E%3C/svg%3E");
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--rule-color), transparent);
 }
 
 .input-line.active {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 4' preserveAspectRatio='none'%3E%3Cpath d='M0 2 Q180 0 360 2 Q180 4 0 2 Z' fill='%238f7536'/%3E%3C/svg%3E");
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent-strong), transparent);
   transform: scaleX(0);
   transform-origin: center;
   opacity: 0;
 }
 
 #name-input::placeholder {
-  color: rgba(138, 128, 104, 0.7);
+  color: var(--dim);
+  opacity: 0.72;
   font-size: 0.85rem;
   letter-spacing: 0.04em;
 }
 
 /* ---------- ボタン ---------- */
 
-/* ボタンはすべて刀で斬り落としたような切り落とし角(対角の二隅) */
 button {
   font: inherit;
   cursor: pointer;
@@ -274,26 +346,24 @@ button {
   font-weight: 600;
   letter-spacing: 0.4em;
   text-indent: 0.4em;
-  color: #f8f1df;
-  background: linear-gradient(180deg, #cb4d3c 0%, var(--shu) 45%, var(--shu-deep) 100%);
+  color: var(--btn-text-col);
+  background: linear-gradient(180deg, var(--btn-top) 0%, var(--btn-mid) 45%, var(--btn-bot) 100%);
   border: none;
   padding: 0.85rem 3.2rem;
   clip-path: polygon(
     16px 0, 100% 0, 100% calc(100% - 16px),
     calc(100% - 16px) 100%, 0 100%, 0 16px
   );
-  /* clip-path は box-shadow ごと切り抜くため、外影は drop-shadow で落とす */
-  filter: drop-shadow(0 10px 16px rgba(153, 41, 29, 0.4));
-  /* transform は GSAP が駆動するため CSS transition から除外する */
+  filter: drop-shadow(0 10px 18px var(--btn-shadow));
   transition: filter 0.2s ease;
 }
 
 #generate-btn:hover {
-  filter: brightness(1.07) drop-shadow(0 13px 20px rgba(153, 41, 29, 0.45));
+  filter: brightness(1.08) drop-shadow(0 13px 22px var(--btn-shadow));
 }
 
 #generate-btn:active {
-  filter: brightness(0.96) drop-shadow(0 8px 12px rgba(153, 41, 29, 0.4));
+  filter: brightness(0.96) drop-shadow(0 8px 12px var(--btn-shadow));
 }
 
 .btn-label {
@@ -327,7 +397,7 @@ button {
 
 .actions {
   display: flex;
-  gap: 0.8rem;
+  gap: 0.68rem;
   justify-content: center;
   flex-wrap: wrap;
   margin-top: 1.7rem;
@@ -339,14 +409,16 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.45rem;
-  font-size: 0.82rem;
-  letter-spacing: 0.14em;
+  gap: 0.42rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.12em;
   text-indent: 0;
-  padding: 0.5rem 1.3rem;
+  padding: 0.5rem 1.08rem;
   color: var(--text);
-  background: rgba(255, 255, 255, 0.25);
-  border: 1px solid rgba(42, 36, 26, 0.3);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   clip-path: polygon(
     9px 0, 100% 0, 100% calc(100% - 9px),
     calc(100% - 9px) 100%, 0 100%, 0 9px
@@ -357,7 +429,7 @@ button {
 .action-fill {
   position: absolute;
   inset: 0;
-  background: linear-gradient(120deg, rgba(143, 117, 54, 0.2), rgba(143, 117, 54, 0.08));
+  background: linear-gradient(120deg, var(--accent-soft), rgba(255, 255, 255, 0.04));
   transform: scaleX(0);
   transform-origin: left center;
   pointer-events: none;
@@ -370,7 +442,7 @@ button {
   flex: none;
   position: relative;
   z-index: 1;
-  opacity: 0.85;
+  opacity: 0.88;
 }
 
 .btn-text {
@@ -380,25 +452,20 @@ button {
 
 .actions button:hover {
   border-color: var(--kin);
-  background: rgba(143, 117, 54, 0.1);
+  background: var(--accent-soft);
 }
 
 .actions button[aria-pressed='true'] {
-  background: var(--sumi);
-  border-color: var(--sumi);
-  color: var(--washi);
+  background: var(--accent-soft);
+  border-color: var(--kin);
+  color: var(--accent-strong);
 }
 
 .actions button[aria-pressed='true']:hover {
-  background: #2f281d;
-  border-color: var(--kin);
+  border-color: var(--accent-strong);
 }
 
-.actions button[aria-pressed='true'] .action-fill {
-  background: linear-gradient(120deg, rgba(251, 248, 238, 0.16), rgba(251, 248, 238, 0.06));
-}
-
-/* ---------- 紋場(重ねた白い紙) ---------- */
+/* ---------- 紋場(透過ステージ) ---------- */
 
 #result {
   overflow: visible;
@@ -413,21 +480,20 @@ button {
 
 .frame {
   position: relative;
-  /* 低いモニタでは紋場も縮め、入力欄から紋までが一画面に収まるようにする */
   width: min(74vw, 19.5rem, 48vh);
   transform-style: preserve-3d;
   cursor: pointer;
-  /* 横になぞる指は箔押しの光へ、縦のスワイプはページのスクロールへ渡す */
   touch-action: pan-y;
 }
 
-/* 結界の目盛環(金の細環 + 60刻みのティック) */
+/* 結界の目盛環 */
 .stage-ring {
   position: absolute;
   inset: -8%;
   color: var(--kin);
   pointer-events: none;
   transform-origin: 50% 50%;
+  transition: color 0.35s ease;
 }
 
 #kamon-container {
@@ -436,22 +502,23 @@ button {
   border-radius: 50%;
   overflow: hidden;
   transform-style: preserve-3d;
+  background: var(--stage-tint);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
   box-shadow:
-    0 22px 50px -16px rgba(92, 72, 38, 0.42),
-    0 4px 14px rgba(92, 72, 38, 0.18),
-    0 0 0 1px rgba(143, 117, 54, 0.3);
+    0 22px 54px -14px rgba(0, 0, 0, 0.68),
+    0 0 0 1px var(--accent-border),
+    inset 0 0 36px var(--stage-inner-glow);
+  transition: box-shadow 0.35s ease, background 0.35s ease;
 }
 
-/* 和紙の肌理と縁の陰り(PNG書き出しには含まれない、画面上だけの質感) */
+/* 縁の柔らかな反射光 */
 #kamon-container::after {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  background: var(--grain);
-  opacity: 0.35;
-  mix-blend-mode: multiply;
-  box-shadow: inset 0 0 40px rgba(120, 96, 52, 0.16);
+  box-shadow: inset 0 0 28px var(--stage-inner-glow);
   pointer-events: none;
 }
 
@@ -459,9 +526,10 @@ button {
   display: block;
   width: 100%;
   height: auto;
+  filter: var(--crest-shadow);
 }
 
-/* 落墨: 紋の上で墨が和紙へにじむ WebGL レイヤー。乾くと消え、下の紋が残る */
+/* 落墨: WebGLで筆書きされる紋レイヤー */
 .ink-canvas {
   position: absolute;
   inset: 0;
@@ -472,12 +540,12 @@ button {
   z-index: 2;
 }
 
-/* 完成の瞬間に一度だけ灯る朱の気配 */
+/* 完成の瞬間に一度だけ灯る気配 */
 .bloom {
   position: absolute;
   inset: -34%;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(188, 66, 50, 0.16), rgba(188, 66, 50, 0) 70%);
+  background: radial-gradient(closest-side, var(--bloom-rgba), transparent 70%);
   opacity: 0;
   pointer-events: none;
 }
@@ -487,34 +555,34 @@ button {
   position: absolute;
   inset: -11px;
   border-radius: 50%;
-  border: 1px solid rgba(143, 117, 54, 0.85);
+  border: 1px solid var(--kin);
   opacity: 0;
   pointer-events: none;
 }
 
 .shockwave-outer {
   inset: -22px;
-  border-color: rgba(33, 28, 20, 0.32);
+  border-color: var(--accent-border);
 }
 
-/* 打ち込みの瞬間に弾ける墨の集中線 */
+/* 打ち込みの瞬間に弾ける集中線 */
 .burst-lines {
   position: absolute;
   inset: -24%;
-  color: var(--sumi);
+  color: var(--kin);
   opacity: 0;
   transform-origin: 50% 50%;
   pointer-events: none;
 }
 
-/* 紋場の一回り外まで墨が飛び散る飛墨レイヤー(中身は ceremony.ts が生成) */
+/* 飛墨レイヤー */
 .splash-layer {
   position: absolute;
   inset: -35%;
   pointer-events: none;
 }
 
-/* 紋場の約2倍を覆う属性レイヤー(風・雪・雷など。中身は ceremony.ts が生成) */
+/* 属性レイヤー */
 .element-layer {
   position: absolute;
   inset: -55%;
@@ -532,17 +600,14 @@ button {
   text-orientation: upright;
   font-size: 0.95rem;
   letter-spacing: 0.34em;
-  color: rgba(33, 28, 20, 0.8);
+  color: var(--accent-strong);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.75);
   opacity: 0;
   pointer-events: none;
   z-index: 3;
 }
 
-/*
- * 箔押し — 完成後、紋の表面を走り抜ける刃金の光。
- * 一閃のあとは紋場をなぞると光が指を追う(位置と傾きは main.ts が与える)。
- * z-index は墨レイヤー(2)・詠唱(3)より上。紋の「表面」で光る必要がある。
- */
+/* 箔押し */
 .shine-wrap {
   position: absolute;
   inset: 0;
@@ -555,7 +620,6 @@ button {
 .shine {
   position: absolute;
   inset: -30%;
-  /* 白の芯を金でくるむと、ただの反射ではなく箔に見える */
   background: linear-gradient(
     105deg,
     rgba(255, 253, 242, 0) 38%,
@@ -589,6 +653,7 @@ button {
   font-weight: 600;
   letter-spacing: 0.3em;
   color: var(--text);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.5);
   white-space: nowrap;
 }
 
@@ -606,7 +671,7 @@ button {
   position: absolute;
   inset: -6px;
   border-radius: 6px;
-  border: 1.5px solid rgba(188, 66, 50, 0.65);
+  border: 1.5px solid rgba(201, 59, 43, 0.72);
   opacity: 0;
   pointer-events: none;
 }
@@ -620,25 +685,25 @@ button {
   font-weight: 700;
   line-height: 1;
   color: #f6efdf;
-  background: radial-gradient(circle at 35% 30%, #d05a45, var(--shu) 55%, #952a1f);
+  background: radial-gradient(circle at 35% 30%, #d45b46, #bc3d2d 55%, #8f2217);
   border-radius: 4px;
   transform: rotate(-3deg);
   box-shadow:
     inset 0 0 7px rgba(70, 8, 0, 0.5),
-    0 3px 10px rgba(92, 72, 38, 0.35);
+    0 4px 14px rgba(0, 0, 0, 0.45);
 }
 
-/* 納刀の一閃: 銘の柱を縦に走る墨条(両端が細る斬撃形)。既定=PC縦 */
+/* 納刀の一閃: 銘の上を刃のように走る光条 */
 .mei-cut {
   position: absolute;
   top: -8%;
   left: 50%;
-  width: 6px;
+  width: 3px;
   height: 116%;
   transform: translateX(-50%) scaleY(0);
   transform-origin: center top;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 200' preserveAspectRatio='none'%3E%3Cpath d='M3 0 Q0 100 3 200 Q6 100 3 0 Z' fill='%23211c14'/%3E%3C/svg%3E")
-    center / 100% 100% no-repeat;
+  background: linear-gradient(180deg, transparent, var(--accent-strong), transparent);
+  box-shadow: 0 0 12px var(--kin);
   opacity: 0;
   pointer-events: none;
 }
@@ -646,7 +711,6 @@ button {
 #kamon-owner {
   font-size: 0.88rem;
   color: var(--dim);
-  /* こちらも結界環の下への張り出しを織り込む */
   margin: 2.4rem 0 0;
 }
 
@@ -659,7 +723,6 @@ button {
 
 @media (max-width: 600px) {
   .registry {
-    /* 一閃の位置基準にしつつ、PC用の left:100%/top:6% は解除(でないと右へずれる) */
     position: relative;
     left: auto;
     top: auto;
@@ -675,15 +738,14 @@ button {
     letter-spacing: 0.26em;
   }
 
-  /* スマホは銘を横一文字に斬る */
   .mei-cut {
     top: 50%;
     left: -6%;
     width: 112%;
-    height: 6px;
+    height: 3px;
     transform: translateY(-50%) scaleX(0);
     transform-origin: left center;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 6' preserveAspectRatio='none'%3E%3Cpath d='M0 3 Q100 0 200 3 Q100 6 0 3 Z' fill='%23211c14'/%3E%3C/svg%3E");
+    background: linear-gradient(90deg, transparent, var(--accent-strong), transparent);
   }
 
   #kamon-owner {
@@ -695,15 +757,348 @@ button {
 
 footer {
   margin-top: 3rem;
-  border-top: 1px solid rgba(143, 117, 54, 0.3);
+  border-top: 1px solid var(--panel-border);
   padding-top: 1.5rem;
 }
 
 footer p {
   font-size: 0.72rem;
-  color: rgba(138, 128, 104, 0.95);
+  color: var(--dim);
+  opacity: 0.82;
   text-align: left;
   margin: 0;
+}
+
+/* ---------- 流体・演出調律ドロワー ---------- */
+
+.fluid-panel-toggle {
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.48rem;
+  padding: 0.5rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid var(--panel-border);
+  background: var(--panel-bg);
+  color: var(--text);
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36);
+  transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+
+.fluid-panel-toggle:hover {
+  border-color: var(--kin);
+  color: var(--accent-strong);
+}
+
+.toggle-icon {
+  width: 0.95rem;
+  height: 0.95rem;
+  color: var(--kin);
+}
+
+.fluid-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.08rem 0.44rem;
+  border-radius: 999px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.fluid-panel {
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+  width: min(318px, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  z-index: 30;
+  padding: 1rem 1.05rem 1.1rem;
+  border-radius: 14px;
+  border: 1px solid var(--panel-border);
+  background: var(--panel-bg);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.58);
+  color: var(--text);
+  text-align: left;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fluid-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-bottom: 0.72rem;
+  margin-bottom: 0.85rem;
+  border-bottom: 1px solid var(--panel-border);
+}
+
+.fluid-panel-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.fluid-panel-title {
+  font-size: 0.88rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.fluid-panel-close {
+  width: 1.75rem;
+  height: 1.75rem;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  border: 1px solid var(--panel-border);
+  background: var(--panel-elevated);
+  color: var(--dim);
+  font-size: 1.1rem;
+  line-height: 1;
+  transition: border-color 0.2s, color 0.2s;
+}
+
+.fluid-panel-close:hover {
+  border-color: var(--kin);
+  color: var(--accent-strong);
+}
+
+.fluid-section {
+  margin-bottom: 0.9rem;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--panel-border);
+}
+
+.fluid-section:last-of-type {
+  margin-bottom: 0.85rem;
+}
+
+.fluid-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+
+.fluid-label {
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text);
+}
+
+.tech-key {
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 0.65rem;
+  font-weight: 400;
+  color: var(--dim);
+  margin-left: 0.2rem;
+}
+
+.fluid-val {
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 0.74rem;
+  color: var(--accent-strong);
+}
+
+.theme-switcher {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.45rem;
+}
+
+.theme-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.48rem 0.35rem;
+  border-radius: 10px;
+  border: 1px solid var(--panel-border);
+  background: var(--panel-elevated);
+  color: var(--dim);
+  font-size: 0.68rem;
+  font-weight: 600;
+  transition: border-color 0.2s, background-color 0.2s, color 0.2s;
+}
+
+.theme-btn:hover {
+  border-color: var(--accent-border);
+  color: var(--text);
+}
+
+.theme-btn.is-active {
+  border-color: var(--kin);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.theme-swatch {
+  width: 100%;
+  height: 1.1rem;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.swatch-gold {
+  background: radial-gradient(circle at 60% 40%, #e5b85c 0%, #2a2216 42%, #09080d 100%);
+}
+
+.swatch-crimson {
+  background: radial-gradient(circle at 50% 75%, #ff7b3b 0%, #6b140d 48%, #100709 100%);
+}
+
+.swatch-indigo {
+  background: radial-gradient(circle at 50% 35%, #52c4ff 0%, #10325d 50%, #050f20 100%);
+}
+
+.plume-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  cursor: pointer;
+}
+
+.plume-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.08rem;
+}
+
+.plume-flavor {
+  font-size: 0.68rem;
+  color: var(--kin);
+}
+
+.switch-control {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.switch-control input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.switch-track {
+  position: relative;
+  width: 2.5rem;
+  height: 1.38rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--panel-border);
+  transition: background-color 0.22s, border-color 0.22s;
+}
+
+.switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 1.04rem;
+  height: 1.04rem;
+  border-radius: 50%;
+  background: var(--text);
+  transition: transform 0.22s ease, background-color 0.22s;
+}
+
+.switch-control input:checked + .switch-track {
+  background: var(--accent-soft);
+  border-color: var(--kin);
+}
+
+.switch-control input:checked + .switch-track::after {
+  transform: translateX(1.1rem);
+  background: var(--accent-strong);
+}
+
+.fluid-slider {
+  margin-bottom: 0.72rem;
+}
+
+.fluid-slider:last-child {
+  margin-bottom: 0;
+}
+
+.fluid-slider input[type='range'] {
+  width: 100%;
+  height: 4px;
+  margin: 0.15rem 0 0;
+  accent-color: var(--kin);
+  cursor: pointer;
+}
+
+.slider-hints {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.62rem;
+  color: var(--dim);
+  opacity: 0.78;
+  margin-top: 0.15rem;
+}
+
+.fluid-quick-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.fluid-action-btn {
+  padding: 0.5rem 0.6rem;
+  border-radius: 9px;
+  border: 1px solid var(--panel-border);
+  background: var(--panel-elevated);
+  color: var(--text);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  transition: border-color 0.2s, background-color 0.2s, color 0.2s;
+}
+
+.fluid-action-btn:hover {
+  border-color: var(--kin);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+@media (max-width: 720px) {
+  .fluid-panel-toggle {
+    top: 0.75rem;
+    right: 0.75rem;
+    padding: 0.42rem 0.7rem;
+    font-size: 0.72rem;
+  }
+
+  .fluid-panel {
+    top: auto;
+    left: 0.75rem;
+    right: 0.75rem;
+    bottom: max(0.75rem, env(safe-area-inset-bottom, 0.75rem));
+    width: auto;
+    max-height: 68vh;
+  }
 }
 
 /* ---------- トースト通知 ---------- */
@@ -713,20 +1108,23 @@ footer p {
   left: 50%;
   bottom: max(1.5rem, env(safe-area-inset-bottom, 1.5rem));
   transform: translateX(-50%);
-  z-index: 20;
+  z-index: 40;
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
   padding: 0.58rem 1.25rem;
   font-size: 0.8rem;
   letter-spacing: 0.14em;
-  color: var(--washi);
-  background: rgba(33, 28, 20, 0.92);
+  color: var(--text);
+  background: var(--panel-bg);
+  border: 1px solid var(--accent-border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   clip-path: polygon(
     9px 0, 100% 0, 100% calc(100% - 9px),
     calc(100% - 9px) 100%, 0 100%, 0 9px
   );
-  filter: drop-shadow(0 10px 22px rgba(33, 28, 20, 0.35));
+  filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.45));
   opacity: 0;
   pointer-events: none;
   white-space: nowrap;
@@ -737,7 +1135,7 @@ footer p {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--shu);
+  background: var(--kin);
   flex: none;
 }
 
@@ -753,7 +1151,7 @@ footer p {
 
 #gallery {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: 1.4rem;
@@ -771,7 +1169,7 @@ footer p {
   width: 100%;
   height: auto;
   border-radius: 50%;
-  box-shadow: 0 8px 22px -8px rgba(92, 72, 38, 0.35);
+  box-shadow: 0 8px 22px -8px rgba(0, 0, 0, 0.5);
 }
 
 #gallery figcaption {

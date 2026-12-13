@@ -196,6 +196,7 @@ interface Renderer {
   ok: boolean;
   setCrest(src: TexImageSource): void;
   setBrush(seed: number, n: number): void;
+  setColors(ink: [number, number, number], thin: [number, number, number]): void;
   resetBloom(): void;
   bloomTo(sec: number): void;
   brushAt(p: number): void;
@@ -239,7 +240,7 @@ const warmed = new WeakSet<HTMLCanvasElement>();
 function getRenderer(canvas: HTMLCanvasElement): Renderer {
   const cached = renderers.get(canvas);
   if (cached) return cached;
-  const broken: Renderer = { ok: false, setCrest() {}, setBrush() {}, resetBloom() {}, bloomTo() {}, brushAt() {}, clear() {} };
+  const broken: Renderer = { ok: false, setCrest() {}, setBrush() {}, setColors() {}, resetBloom() {}, bloomTo() {}, brushAt() {}, clear() {} };
 
   let gl: WebGL2RenderingContext | null;
   try {
@@ -399,6 +400,14 @@ function getRenderer(canvas: HTMLCanvasElement): Renderer {
       gl!.uniform1f(bi.baseRot, brush.baseRot);
       gl!.uniform1f(bi.spin, brush.spin);
     },
+    setColors(ink: [number, number, number], thin: [number, number, number]): void {
+      gl!.useProgram(dispProg);
+      gl!.uniform3f(di.ink, ...ink);
+      gl!.uniform3f(di.thin, ...thin);
+      gl!.useProgram(brushProg);
+      gl!.uniform3f(bi.ink, ...ink);
+      gl!.uniform3f(bi.thin, ...thin);
+    },
     resetBloom(): void {
       sizeCanvas();
       simSec = 0;
@@ -476,10 +485,16 @@ export function playInkBurst(
     durationMs: number;
     crest?: TexImageSource;
     freezeAt?: number;
+    inkRgb?: [number, number, number];
+    inkThinRgb?: [number, number, number];
   },
 ): InkHandle {
   const r = getRenderer(canvas);
   if (!r.ok || !opts.crest) return NOOP;
+  r.setColors(
+    opts.inkRgb ?? [0x21 / 255, 0x1c / 255, 0x14 / 255],
+    opts.inkThinRgb ?? [0x45 / 255, 0x40 / 255, 0x34 / 255],
+  );
   r.setCrest(opts.crest);
   r.setBrush(opts.seed, opts.n);
 

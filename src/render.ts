@@ -7,6 +7,8 @@ const NS = 'http://www.w3.org/2000/svg';
 export interface RenderOptions {
   ink: string;
   paper: string;
+  /** プレビュー用: true のとき背景 rect を透過(fill="none")にし、背面流体を透かす */
+  transparentBg?: boolean;
 }
 
 function applyPaint(el: SVGElement, plan: PlanElement, opts: RenderOptions): void {
@@ -44,11 +46,11 @@ export function renderKamon(plan: KamonPlan, opts: RenderOptions): SVGSVGElement
   svg.setAttribute('xmlns', NS);
   svg.setAttribute('viewBox', `0 0 ${plan.size} ${plan.size}`);
 
-  // 背景(PNG書き出しと白抜き反転のため必ず敷く)
+  // 背景(children[0] を常に維持して ceremony.ts の参照順を崩さず、透過時は fill="none" にする)
   const bg = document.createElementNS(NS, 'rect');
   bg.setAttribute('width', String(plan.size));
   bg.setAttribute('height', String(plan.size));
-  bg.setAttribute('fill', opts.paper);
+  bg.setAttribute('fill', opts.transparentBg ? 'none' : opts.paper);
   svg.appendChild(bg);
 
   // 構図に応じた配置(radial=n回転 / cross・embrace=2配置)

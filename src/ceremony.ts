@@ -71,6 +71,8 @@ export function playCeremony(
     burstAt?: number;
     /** 決め(完成)の時刻(ms)。省略時は内部の climax。飛墨・八百万の同期に使う */
     climaxAt?: number;
+    /** 飛墨の色(テーマ連動用) */
+    splashColor?: string;
   },
 ): Ceremony {
   const minimal = opts.minimal ?? false;
@@ -307,7 +309,7 @@ export function playCeremony(
 
   if (opts.splash) {
     const layer = opts.splash;
-    const SUMI = '#211c14'; // 地は常に明るい和紙なので飛墨は常に墨色
+    const SUMI = opts.splashColor ?? '#211c14';
     const EDGE = 59; // 紋場の縁(レイヤーは紋場の約170%幅なので 100/1.7)
     const sPolar = (r: number, a: number): [number, number] =>
       [100 + r * Math.sin(a), 100 - r * Math.cos(a)];
