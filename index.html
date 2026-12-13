@@ -117,6 +117,9 @@
               <circle cx="100" cy="100" r="95" fill="none" stroke="currentColor" stroke-width="2.6" pathLength="360" stroke-dasharray="0.6 5.4" opacity="0.35" />
             </svg>
             <div id="kamon-container" aria-live="polite"></div>
+            <!-- 落墨・運筆: WebGL2で墨がにじみ、毛筆が紋を徐々に書き上げるレイヤー -->
+            <canvas id="ink-canvas" class="ink-canvas" aria-hidden="true"></canvas>
+            <p class="incant" id="incant" aria-hidden="true">名を以て、紋と結ぶ</p>
             <div class="shine-wrap" aria-hidden="true"><div class="shine" id="shine"></div></div>
             <div class="bloom" id="bloom" aria-hidden="true"></div>
             <div class="shockwave" id="shockwave" aria-hidden="true"></div>

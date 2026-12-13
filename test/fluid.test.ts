@@ -4,6 +4,9 @@ import {
   FluidSimulation,
   breatheElementalAura,
   burstElementalContour,
+  createClimaxSurgeState,
+  startElementalClimaxSurge,
+  stepElementalClimaxSurge,
   type AuraState,
 } from '../src/fluid';
 import { buildKamon } from '../src/kamon-engine';
@@ -133,6 +136,63 @@ describe('FluidSimulation', () => {
 
     expect(clearRect).toHaveBeenCalled();
     sim.clear();
+    sim.dispose();
+  });
+
+  it('全5属性の二段クライマックスサージが開始・推進・通常余韻への収束まで破綻しない', () => {
+    const mockCtx = {
+      clearRect: () => {},
+      globalAlpha: 1,
+      globalCompositeOperation: 'source-over',
+      imageSmoothingEnabled: true,
+      imageSmoothingQuality: 'high',
+      createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+      putImageData: () => {},
+      drawImage: () => {},
+      save: () => {},
+      restore: () => {},
+    };
+    const fakeCanvas = {
+      width: 640,
+      height: 480,
+      getContext: (type: string) => (type === '2d' ? mockCtx : null),
+    } as unknown as HTMLCanvasElement;
+
+    const sim = new FluidSimulation(fakeCanvas);
+    sim.init();
+    const built = buildKamon(generateKamon('織田信長'), {
+      ink: '#211c14',
+      paper: '#fbf8ee',
+      solidBg: false,
+    });
+    const fakeFrame = {
+      getBoundingClientRect: () => ({ left: 200, top: 100, width: 240, height: 240 }),
+    } as unknown as HTMLElement;
+
+    const elementIds: ElementId[] = ['fire', 'thunder', 'water', 'wind', 'blossom'];
+    for (const id of elementIds) {
+      const elem = ELEMENTS[id];
+      const surge = createClimaxSurgeState();
+      expect(surge.active).toBe(false);
+
+      startElementalClimaxSurge(sim, built.samplePoints, fakeFrame, elem, surge);
+      expect(surge.active).toBe(true);
+
+      let lastRender = { bloomIntensity: 0, opacityGain: 0 };
+      for (let stepIdx = 0; stepIdx < 30; stepIdx++) {
+        lastRender = stepElementalClimaxSurge(sim, built.samplePoints, fakeFrame, elem, 0.04, surge);
+        expect(Number.isFinite(lastRender.bloomIntensity)).toBe(true);
+        expect(Number.isFinite(lastRender.opacityGain)).toBe(true);
+        expect(lastRender.bloomIntensity).toBeGreaterThan(0);
+        expect(lastRender.opacityGain).toBeGreaterThan(0);
+        sim.step(0.016, stepIdx * 0.04);
+      }
+
+      expect(surge.active).toBe(false);
+      expect(lastRender.bloomIntensity).toBeCloseTo(elem.bloomIntensity, 4);
+      expect(lastRender.opacityGain).toBeCloseTo(elem.opacityGain, 4);
+      sim.clear();
+    }
     sim.dispose();
   });
 });

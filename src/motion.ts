@@ -25,6 +25,8 @@ export interface RevealElements {
   frame: HTMLElement;
   stageRing: SVGSVGElement;
   container: HTMLElement;
+  inkCanvasEl: HTMLCanvasElement;
+  incantEl: HTMLElement;
   bloom: HTMLElement;
   shockEl: HTMLElement;
   shockOuterEl: HTMLElement;
@@ -503,6 +505,8 @@ export function resetRevealVisuals(els: RevealElements): void {
   const allTargets: Element[] = [
     els.frame,
     els.stageRing,
+    els.inkCanvasEl,
+    els.incantEl,
     els.bloom,
     els.shockEl,
     els.shockOuterEl,
@@ -540,8 +544,9 @@ export function resetRevealVisuals(els: RevealElements): void {
   ];
   if (kamonSvg) steady.push(kamonSvg);
   gsap.set(steady, { clearProps: 'transform,filter,opacity' });
+  gsap.set(els.inkCanvasEl, { opacity: 1, clearProps: 'opacity' });
 
-  gsap.set([els.bloom, els.shockEl, els.shockOuterEl, els.sealRingEl, els.shineEl], {
+  gsap.set([els.incantEl, els.bloom, els.shockEl, els.shockOuterEl, els.sealRingEl, els.shineEl], {
     opacity: 0,
     clearProps: 'transform,filter',
   });
@@ -551,10 +556,13 @@ export function resetRevealVisuals(els: RevealElements): void {
   });
 }
 
-/** 生成セレモニー「ふわっと・ざざっと・じゃきっと」タイムライン */
+/** 生成セレモニー「ふわっと(詠唱・落墨)→ざざっと(運筆)→じゃきっと・ぶわっと(完成＋流体開放)」タイムライン */
 export function createRevealTimeline(
   els: RevealElements,
   opts: {
+    writeStartMs: number;
+    climaxAtMs: number;
+    inkAvailable: boolean;
     seed: number;
     n: number;
     burstColors?: [string, string];
@@ -562,7 +570,9 @@ export function createRevealTimeline(
     onFoilReady: () => void;
   },
 ): { kill(): void } {
-  const climaxAt = 0.14;
+  const writeStartSec = opts.writeStartMs / 1000;
+  const climaxSec = opts.climaxAtMs / 1000;
+  const climaxStart = Math.max(0, climaxSec - 0.04);
   const mobile = window.matchMedia('(max-width: 600px)').matches;
 
   const burstPaths = populateBurstLines(els.burstLinesEl, opts.seed, opts.n, opts.burstColors);
@@ -583,46 +593,92 @@ export function createRevealTimeline(
   ];
   if (kamonSvg) hideAtStart.push(kamonSvg);
   tl.set(hideAtStart, { opacity: 0 }, 0);
+  tl.set(els.inkCanvasEl, { opacity: 1 }, 0);
   tl.set(
-    [els.bloom, els.shockEl, els.shockOuterEl, els.sealRingEl, els.shineEl, els.meiCutEl],
+    [els.incantEl, els.bloom, els.shockEl, els.shockOuterEl, els.sealRingEl, els.shineEl, els.meiCutEl],
     { opacity: 0 },
     0,
   );
 
-  // 結界環の巻き込みと紋の立ち上がり (t = 0)
+  // 詠唱: ふわっと浮かび、運筆が始まる直前に霧散する
+  tl.fromTo(
+    els.incantEl,
+    { opacity: 0, y: 10, scale: 1, filter: 'blur(4px)' },
+    { opacity: 0.85, y: 0, scale: 1, filter: 'blur(0px)', duration: 0.38, ease: 'power2.out' },
+    0,
+  ).to(
+    els.incantEl,
+    { opacity: 0, y: -10, scale: 1.05, filter: 'blur(5px)', duration: 0.32, ease: 'power2.in' },
+    Math.max(0.38, writeStartSec - 0.08),
+  );
+
+  // 紋場・結界環の溜め (0 .. climaxSec)
   tl.fromTo(
     els.frame,
-    { scale: 0.92 },
-    { scale: 1, duration: 0.14, ease: 'power2.out' },
+    { scale: 0.94 },
+    { scale: 1, duration: Math.max(0.25, climaxSec - 0.08), ease: 'power2.out' },
     0,
   ).fromTo(
     els.stageRing,
-    { scale: 0.86, opacity: 0.24, rotation: -36 },
-    { scale: 1.035, opacity: 0.9, rotation: 6, duration: 0.16, ease: 'power2.inOut' },
+    { scale: 0.88, opacity: 0.22, rotation: -44 },
+    {
+      scale: 1.035,
+      opacity: 0.88,
+      rotation: 8,
+      duration: Math.max(0.3, climaxSec - 0.05),
+      ease: 'power2.inOut',
+    },
     0,
   );
 
-  if (kamonSvg) {
+  // 紋の顕現 (WebGL2筆画からのクロスフェード / フォールバック漸現)
+  if (opts.inkAvailable) {
+    if (kamonSvg) {
+      tl.fromTo(
+        kamonSvg,
+        { opacity: 0 },
+        {
+          opacity: 1,
+          duration: 0.22,
+          ease: 'power2.out',
+          clearProps: 'opacity,transform',
+        },
+        Math.max(0, climaxSec - 0.03),
+      );
+    }
+    tl.to(
+      els.inkCanvasEl,
+      { opacity: 0, duration: 0.22, ease: 'power2.out' },
+      climaxSec + 0.14,
+    );
+  } else if (kamonSvg) {
     tl.fromTo(
       kamonSvg,
-      { opacity: 0, scale: 0.84 },
-      { opacity: 1, scale: 1, duration: 0.3, ease: 'back.out(1.35)', clearProps: 'opacity,transform' },
-      0.02,
+      { opacity: 0, scale: 0.86, filter: 'blur(5px)' },
+      {
+        opacity: 1,
+        scale: 1,
+        filter: 'blur(0px)',
+        duration: Math.max(0.28, climaxSec - writeStartSec),
+        ease: 'power2.out',
+        clearProps: 'opacity,transform,filter',
+      },
+      writeStartSec,
     );
   }
 
-  // 打ち込みの圧縮と反発 + 決め (t = 0.14)
+  // 打ち込みの圧縮と反発 + 決め + 二段流体解放 (t = climaxStart)
   tl.to(
     els.frame,
     {
       keyframes: [
-        { scale: 0.964, duration: 0.08, ease: 'power2.in' },
-        { scale: 1.022, duration: 0.1, ease: 'power2.out' },
-        { scale: 1, duration: 0.22, ease: 'back.out(2)' },
+        { scale: 0.96, duration: 0.08, ease: 'power2.in' },
+        { scale: 1.028, duration: 0.11, ease: 'power2.out' },
+        { scale: 1, duration: 0.24, ease: 'back.out(2.2)' },
       ],
       clearProps: 'transform',
     },
-    0.12,
+    climaxStart,
   );
 
   tl.to(
@@ -631,23 +687,23 @@ export function createRevealTimeline(
       rotation: 0,
       scale: 1,
       opacity: 1,
-      duration: 0.38,
+      duration: 0.4,
       ease: 'back.out(2.4)',
       clearProps: 'transform,opacity',
     },
-    climaxAt,
+    climaxStart,
   )
     .fromTo(
       els.shockEl,
       { opacity: 0.92, scale: 0.92 },
       { opacity: 0, scale: 1.32, duration: 0.56, ease: 'expo.out' },
-      climaxAt,
+      climaxStart,
     )
     .fromTo(
       els.shockOuterEl,
       { opacity: 0.48, scale: 0.94 },
       { opacity: 0, scale: 1.44, duration: 0.68, ease: 'expo.out' },
-      climaxAt + 0.03,
+      climaxStart + 0.03,
     )
     .fromTo(
       burstPaths,
@@ -659,38 +715,38 @@ export function createRevealTimeline(
         ease: 'expo.out',
         stagger: { amount: 0.05, from: 'random' },
       },
-      climaxAt,
+      climaxStart,
     )
     .to(
       burstPaths,
       { opacity: 0, scale: 1.18, duration: 0.32, ease: 'power2.out' },
-      climaxAt + 0.16,
+      climaxStart + 0.16,
     )
     .fromTo(
       els.bloom,
       { opacity: 0, scale: 0.92 },
       { opacity: 0.85, scale: 1.04, duration: 0.24, ease: 'power2.out' },
-      climaxAt,
+      climaxStart,
     )
     .to(
       els.bloom,
       { opacity: 0, scale: 1.08, duration: 0.72, ease: 'power2.out' },
-      climaxAt + 0.24,
+      climaxStart + 0.24,
     );
 
   if (els.ambientSvg) {
     tl.to(
       els.ambientSvg,
-      { rotation: '+=10', duration: 1.25, ease: 'expo.out' },
-      climaxAt,
+      { rotation: '+=12', duration: 1.3, ease: 'expo.out' },
+      climaxStart,
     );
   }
   if (opts.onClimax) {
-    tl.call(opts.onClimax, [], climaxAt);
+    tl.call(opts.onClimax, [], climaxStart);
   }
 
-  // 納刀の一閃 + 銘の顕現 (t = 0.24)
-  const cutAt = 0.24;
+  // 納刀の一閃 (climaxSec + 0.14)
+  const cutAt = climaxSec + 0.14;
   if (!mobile) {
     tl.set(
       els.meiCutEl,
@@ -711,6 +767,7 @@ export function createRevealTimeline(
       .to(els.meiCutEl, { scaleX: 0, opacity: 0, duration: 0.2, ease: 'expo.in' }, cutAt + 0.15);
   }
 
+  // 銘の一文字ずつ顕現 (climaxSec + 0.18)
   if (nameSpans.length > 0) {
     const charFrom = mobile
       ? { opacity: 0, x: -14, y: -4, scale: 1.14, filter: 'blur(4px)' }
@@ -729,30 +786,30 @@ export function createRevealTimeline(
         ease: 'back.out(1.65)',
         clearProps: 'transform,filter',
       },
-      cutAt + 0.04,
+      climaxSec + 0.18,
     );
   }
 
-  // 落款の捺印 + 朱波紋 (t = 0.48)
+  // 落款の捺印 + 朱波紋 (climaxSec + 0.42)
   tl.fromTo(
     els.sealEl,
     { opacity: 0, scale: 2.6, rotation: -22 },
     { opacity: 1, scale: 0.84, rotation: 2, duration: 0.13, ease: 'power4.in' },
-    0.48,
+    climaxSec + 0.42,
   )
     .to(
       els.sealEl,
       { scale: 1, rotation: -3, duration: 0.22, ease: 'back.out(2.6)' },
-      0.61,
+      climaxSec + 0.55,
     )
     .fromTo(
       els.sealRingEl,
       { opacity: 0.85, scale: 0.72 },
       { opacity: 0, scale: 1.56, duration: 0.4, ease: 'expo.out' },
-      0.61,
+      climaxSec + 0.55,
     );
 
-  // 所有者・属性バッジ・読み・メタ・由来・ボタン群・箔押し一閃 (t = 0.56)
+  // 所有者・属性バッジ・読み・メタ・由来・ボタン群・箔押し一閃 (climaxSec + 0.48)
   tl.fromTo(
     [els.ownerEl, els.elementBadgeEl, els.readingEl, els.metaEl, els.storyEl],
     { opacity: 0, y: 10 },
@@ -764,7 +821,7 @@ export function createRevealTimeline(
       ease: 'power3.out',
       clearProps: 'transform',
     },
-    0.56,
+    climaxSec + 0.48,
   )
     .fromTo(
       els.actionButtons,
@@ -778,18 +835,18 @@ export function createRevealTimeline(
         ease: 'back.out(1.5)',
         clearProps: 'transform',
       },
-      0.62,
+      climaxSec + 0.56,
     )
     .fromTo(
       els.shineEl,
       { opacity: 0, xPercent: -135, rotation: 0 },
       { opacity: 0.9, xPercent: 0, duration: 0.28, ease: 'power2.in' },
-      0.56,
+      climaxSec + 0.48,
     )
     .to(
       els.shineEl,
       { opacity: 0, xPercent: 135, duration: 0.4, ease: 'power2.out', onComplete: opts.onFoilReady },
-      0.84,
+      climaxSec + 0.76,
     );
 
   return {
@@ -797,9 +854,10 @@ export function createRevealTimeline(
       tl.kill();
       els.burstLinesEl.replaceChildren();
       gsap.set(
-        [els.bloom, els.shockEl, els.shockOuterEl, els.sealRingEl, els.shineEl],
+        [els.incantEl, els.bloom, els.shockEl, els.shockOuterEl, els.sealRingEl, els.shineEl],
         { opacity: 0, clearProps: 'transform,filter' },
       );
+      gsap.set(els.inkCanvasEl, { opacity: 1, clearProps: 'opacity' });
       gsap.set(els.meiCutEl, { opacity: 0, clearProps: 'transform,transformOrigin' });
     },
   };

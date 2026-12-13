@@ -1736,7 +1736,11 @@ interface MappedContourPoint {
   outY: number;
 }
 
-function mapSamplePoint(pt: SamplePoint, frameEl: HTMLElement): MappedContourPoint {
+function mapSamplePoint(
+  pt: SamplePoint,
+  frameEl: HTMLElement,
+  radialScale = 1.0,
+): MappedContourPoint {
   const winW = typeof window !== 'undefined' ? window.innerWidth : 0;
   const winH = typeof window !== 'undefined' ? window.innerHeight : 0;
   const docEl = typeof document !== 'undefined' ? document.documentElement : null;
@@ -1747,8 +1751,8 @@ function mapSamplePoint(pt: SamplePoint, frameEl: HTMLElement): MappedContourPoi
   const cy = rect.height > 4 ? rect.top + rect.height * 0.5 : viewH * 0.5;
   const scalePx = (Math.min(rect.width, rect.height) || 260) / 240;
 
-  const px = cx + pt.x * scalePx;
-  const py = cy + pt.y * scalePx;
+  const px = cx + pt.x * scalePx * radialScale;
+  const py = cy + pt.y * scalePx * radialScale;
   return {
     nx: clamp(px / viewW, 0.02, 0.98),
     ny: clamp(py / viewH, 0.02, 0.98),
@@ -1757,13 +1761,83 @@ function mapSamplePoint(pt: SamplePoint, frameEl: HTMLElement): MappedContourPoi
   };
 }
 
-/** 家紋の輪郭サンプル点からランダムに複数点を選び、属性別の初動バーストを注入する */
+/** 属性ごとの指向性を持った単発コンターバースト速度・色算出 */
+function computeElementBurstMotion(
+  mp: MappedContourPoint,
+  element: ElementSpec,
+  index: number,
+  speedMul = 1.0,
+): { vx: number; vy: number; radius: number; intensity: number; color: Rgb01 } {
+  const color =
+    index % 6 === 0
+      ? element.highlightRgb
+      : index % 2 === 0
+        ? element.secondaryRgb
+        : element.primaryRgb;
+
+  if (element.id === 'fire') {
+    const speed = rand(460, 820) * speedMul;
+    const swirl = rand(-150, 150) * speedMul;
+    return {
+      vx: mp.outX * speed - mp.outY * swirl,
+      vy: mp.outY * speed + mp.outX * swirl - rand(190, 340) * speedMul,
+      radius: 0.032,
+      intensity: 1.08,
+      color,
+    };
+  }
+  if (element.id === 'thunder') {
+    const speed = rand(620, 1080) * speedMul;
+    const sign = index % 2 === 0 ? 1 : -1;
+    const swirl = sign * rand(220, 400) * speedMul;
+    return {
+      vx: mp.outX * speed - mp.outY * swirl,
+      vy: mp.outY * speed + mp.outX * swirl,
+      radius: 0.028,
+      intensity: 1.15,
+      color,
+    };
+  }
+  if (element.id === 'water') {
+    const speed = rand(360, 620) * speedMul;
+    const swirl = rand(240, 390) * speedMul;
+    return {
+      vx: mp.outX * speed - mp.outY * swirl,
+      vy: mp.outY * speed + mp.outX * swirl,
+      radius: 0.035,
+      intensity: 1.0,
+      color,
+    };
+  }
+  if (element.id === 'wind') {
+    const speed = rand(420, 720) * speedMul;
+    return {
+      vx: mp.outX * speed + rand(170, 320) * speedMul,
+      vy: mp.outY * speed - rand(110, 240) * speedMul,
+      radius: 0.034,
+      intensity: 0.98,
+      color,
+    };
+  }
+  // blossom
+  const speed = rand(320, 560) * speedMul;
+  const swirl = rand(140, 260) * speedMul;
+  return {
+    vx: mp.outX * speed - mp.outY * swirl,
+    vy: mp.outY * speed + mp.outX * swirl - rand(70, 160) * speedMul,
+    radius: 0.036,
+    intensity: 0.98,
+    color,
+  };
+}
+
+/** 家紋の輪郭サンプル点から複数点を選び、属性別の初動バーストを注入する */
 export function burstElementalContour(
   fluid: FluidSimulation,
   samplePoints: SamplePoint[],
   frameEl: HTMLElement,
   element: ElementSpec,
-  count = 22,
+  count = 24,
 ): void {
   if (samplePoints.length === 0) return;
 
@@ -1777,43 +1851,216 @@ export function burstElementalContour(
   }
 
   for (let i = 0; i < chosenCount; i++) {
-    const mp = mapSamplePoint(pool[i], frameEl);
-    const col = i % 3 === 0 ? element.secondaryRgb : element.primaryRgb;
+    const mp = mapSamplePoint(pool[i], frameEl, 1.12);
+    const burst = computeElementBurstMotion(mp, element, i, 1.0);
+    fluid.splat(
+      mp.nx,
+      mp.ny,
+      burst.vx,
+      burst.vy,
+      burst.color[0],
+      burst.color[1],
+      burst.color[2],
+      burst.radius,
+      burst.intensity,
+    );
+  }
+}
 
+export interface ClimaxSurgeState {
+  active: boolean;
+  elapsed: number;
+  duration: number;
+  waveAcc: number;
+  phase: number;
+}
+
+/** 完成瞬間の二段サージ（ぶわっと全周放射 → ぐあっと属性渦潮流）の状態を生成する */
+export function createClimaxSurgeState(): ClimaxSurgeState {
+  return { active: false, elapsed: 0, duration: 0.48, waveAcc: 0, phase: 0 };
+}
+
+/**
+ * 紋が完成した瞬間に発動する二段 WebGL2 サージの起点（第1波「ぶわっと」全周解放）。
+ * 和紙ベール外縁（radialScale 1.14）の全輪郭点から放射状に色彩と圧力を放つ。
+ */
+export function startElementalClimaxSurge(
+  fluid: FluidSimulation,
+  samplePoints: SamplePoint[],
+  frameEl: HTMLElement,
+  element: ElementSpec,
+  surgeState: ClimaxSurgeState,
+): void {
+  if (samplePoints.length === 0) return;
+
+  const count = Math.min(32, samplePoints.length);
+  for (let i = 0; i < count; i++) {
+    const idx = Math.floor((i * samplePoints.length) / count);
+    const mp = mapSamplePoint(samplePoints[idx], frameEl, 1.14);
+    const radialSpeed = rand(760, 1280);
+    const color =
+      i % 6 === 0
+        ? element.highlightRgb
+        : i % 2 === 0
+          ? element.secondaryRgb
+          : element.primaryRgb;
+
+    let biasVx = 0;
+    let biasVy = 0;
     if (element.id === 'fire') {
-      const speed = rand(320, 620);
-      const swirl = rand(-110, 110);
-      const vx = mp.outX * speed - mp.outY * swirl;
-      const vy = mp.outY * speed + mp.outX * swirl - rand(140, 280);
-      fluid.splat(mp.nx, mp.ny, vx, vy, col[0], col[1], col[2], 0.026, 0.95);
+      biasVy = -rand(160, 300);
     } else if (element.id === 'thunder') {
-      const speed = rand(440, 820);
       const sign = i % 2 === 0 ? 1 : -1;
-      const swirl = sign * rand(180, 320);
-      const vx = mp.outX * speed - mp.outY * swirl;
-      const vy = mp.outY * speed + mp.outX * swirl;
-      const c = i % 2 === 0 ? element.secondaryRgb : element.primaryRgb;
-      fluid.splat(mp.nx, mp.ny, vx, vy, c[0], c[1], c[2], 0.022, 1.0);
+      biasVx = -mp.outY * sign * rand(220, 380);
+      biasVy = mp.outX * sign * rand(220, 380);
     } else if (element.id === 'water') {
-      const speed = rand(220, 440);
-      const swirl = rand(180, 300);
-      const vx = mp.outX * speed - mp.outY * swirl;
-      const vy = mp.outY * speed + mp.outX * swirl;
-      fluid.splat(mp.nx, mp.ny, vx, vy, col[0], col[1], col[2], 0.028, 0.88);
+      biasVx = -mp.outY * rand(200, 320);
+      biasVy = mp.outX * rand(200, 320);
     } else if (element.id === 'wind') {
-      const speed = rand(280, 520);
-      const vx = mp.outX * speed + rand(120, 240);
-      const vy = mp.outY * speed - rand(80, 180);
-      fluid.splat(mp.nx, mp.ny, vx, vy, col[0], col[1], col[2], 0.027, 0.85);
+      biasVx = rand(180, 340);
+      biasVy = -rand(90, 190);
     } else {
-      // blossom
-      const speed = rand(190, 380);
-      const swirl = rand(90, 180);
-      const vx = mp.outX * speed - mp.outY * swirl;
-      const vy = mp.outY * speed + mp.outX * swirl - rand(40, 110);
-      fluid.splat(mp.nx, mp.ny, vx, vy, col[0], col[1], col[2], 0.029, 0.85);
+      biasVy = -rand(60, 130);
+    }
+
+    fluid.splat(
+      mp.nx,
+      mp.ny,
+      mp.outX * radialSpeed + biasVx,
+      mp.outY * radialSpeed + biasVy,
+      color[0],
+      color[1],
+      color[2],
+      rand(0.036, 0.044),
+      rand(1.25, 1.48),
+    );
+  }
+
+  fluid.setSettings({
+    curl: element.curl * 1.38,
+    bloomIntensity: element.bloomIntensity * 1.45,
+  });
+
+  surgeState.active = true;
+  surgeState.elapsed = 0;
+  surgeState.duration = 0.48;
+  surgeState.waveAcc = 0;
+  surgeState.phase = 0;
+}
+
+/**
+ * 二段サージの第2波（0〜0.48s に「ぐあっと」うねりながら属性別の渦潮を広げ、
+ * ~1.05s かけて通常の余韻へ滑らかに収束させる）。
+ */
+export function stepElementalClimaxSurge(
+  fluid: FluidSimulation,
+  samplePoints: SamplePoint[],
+  frameEl: HTMLElement,
+  element: ElementSpec,
+  dt: number,
+  surgeState: ClimaxSurgeState,
+): { bloomIntensity: number; opacityGain: number } {
+  if (!surgeState.active) {
+    return {
+      bloomIntensity: element.bloomIntensity,
+      opacityGain: element.opacityGain,
+    };
+  }
+
+  const safeDt = clamp(dt, 0, 0.05);
+  surgeState.elapsed += safeDt;
+
+  const totalSettle = 1.05;
+  const u = clamp(surgeState.elapsed / Math.max(0.01, surgeState.duration), 0, 1);
+  const settleU = clamp(surgeState.elapsed / totalSettle, 0, 1);
+  const smoothOut = 1 - Math.pow(1 - settleU, 2);
+
+  if (surgeState.elapsed <= surgeState.duration && samplePoints.length > 0) {
+    surgeState.waveAcc = Math.min(surgeState.waveAcc + safeDt * 68, 5);
+    const env = Math.max(0.22, Math.sin(u * Math.PI));
+    const radialScale = 1.16 + u * 0.14;
+
+    while (surgeState.waveAcc >= 1) {
+      surgeState.waveAcc -= 1;
+      surgeState.phase = (surgeState.phase + 1) % samplePoints.length;
+      const pt = samplePoints[surgeState.phase];
+      const mp = mapSamplePoint(pt, frameEl, radialScale);
+
+      const mod = surgeState.phase % 3;
+      const col =
+        mod === 0 ? element.primaryRgb : mod === 1 ? element.secondaryRgb : element.highlightRgb;
+
+      let vx = 0;
+      let vy = 0;
+      let rad = 0.032;
+      let intensity = 0.92 * env;
+
+      if (element.id === 'fire') {
+        const out = rand(520, 820) * env;
+        const swirl = (surgeState.phase % 2 === 0 ? 1 : -1) * 260 * env;
+        vx = mp.outX * out - mp.outY * swirl;
+        vy = mp.outY * out + mp.outX * swirl - rand(360, 620) * env;
+        rad = 0.034;
+        intensity = 1.05 * env;
+      } else if (element.id === 'thunder') {
+        const out = rand(950, 1550) * env;
+        const sign = surgeState.phase % 2 === 0 ? 1 : -1;
+        const swirl = sign * 480 * env;
+        vx = mp.outX * out - mp.outY * swirl;
+        vy = mp.outY * out + mp.outX * swirl;
+        rad = 0.025;
+        intensity = 1.15 * env;
+      } else if (element.id === 'water') {
+        const out = rand(480, 760) * env;
+        const swirl = rand(420, 620) * env;
+        vx = mp.outX * out - mp.outY * swirl;
+        vy = mp.outY * out + mp.outX * swirl;
+        rad = 0.037;
+        intensity = 0.96 * env;
+      } else if (element.id === 'wind') {
+        const out = rand(460, 720) * env;
+        vx = mp.outX * out + rand(420, 680) * env;
+        vy = mp.outY * out - rand(220, 380) * env;
+        rad = 0.035;
+        intensity = 0.94 * env;
+      } else {
+        // blossom
+        const out = rand(420, 680) * env;
+        const swirl = rand(240, 380) * env;
+        vx = mp.outX * out - mp.outY * swirl;
+        vy = mp.outY * out + mp.outX * swirl - rand(80, 180) * env;
+        rad = 0.038;
+        intensity = 0.95 * env;
+      }
+
+      fluid.splat(mp.nx, mp.ny, vx, vy, col[0], col[1], col[2], rad, intensity);
     }
   }
+
+  const nextCurl = lerp(element.curl * 1.38, element.curl, u);
+  const nextBloom = lerp(element.bloomIntensity * 1.45, element.bloomIntensity, smoothOut);
+  const nextOpacityGain = lerp(element.opacityGain * 1.22, element.opacityGain, smoothOut);
+
+  if (surgeState.elapsed >= totalSettle) {
+    surgeState.active = false;
+    fluid.setSettings({
+      curl: element.curl,
+      bloomIntensity: element.bloomIntensity,
+    });
+    return {
+      bloomIntensity: element.bloomIntensity,
+      opacityGain: element.opacityGain,
+    };
+  }
+
+  fluid.setSettings({
+    curl: nextCurl,
+    bloomIntensity: nextBloom,
+  });
+  return {
+    bloomIntensity: nextBloom,
+    opacityGain: nextOpacityGain,
+  };
 }
 
 export interface AuraState {
@@ -1822,7 +2069,7 @@ export interface AuraState {
   sparkTimer: number;
 }
 
-/** 家紋の輪郭から属性別に穏やかな「後ろのモワモワ」を持続供給する */
+/** 家紋の輪郭外縁から属性別に穏やかな「後ろのモワモワ」を持続供給する */
 export function breatheElementalAura(
   fluid: FluidSimulation,
   samplePoints: SamplePoint[],
@@ -1853,7 +2100,7 @@ export function breatheElementalAura(
     stateRef.acc -= 1;
     stateRef.cursor = (stateRef.cursor + 7) % samplePoints.length;
     const pt = samplePoints[stateRef.cursor];
-    const mp = mapSamplePoint(pt, frameEl);
+    const mp = mapSamplePoint(pt, frameEl, 1.16);
     const col = Math.random() < 0.35 ? element.secondaryRgb : element.primaryRgb;
 
     if (element.id === 'fire') {
@@ -1894,7 +2141,7 @@ export function breatheElementalAura(
         [idxA, true],
         [idxB, false],
       ] as const) {
-        const mp = mapSamplePoint(samplePoints[idx], frameEl);
+        const mp = mapSamplePoint(samplePoints[idx], frameEl, 1.16);
         const c = isGold ? element.secondaryRgb : element.primaryRgb;
         const spd = rand(360, 560);
         const vx = mp.outX * spd - mp.outY * 180;
