@@ -1,19 +1,31 @@
-import { describe, expect, it } from 'vitest';
-import { FLUID_THEMES, FluidSimulation, type FluidThemeId } from '../src/fluid';
+import { describe, expect, it, vi } from 'vitest';
+import { ELEMENTS, MOTIF_ELEMENT, type ElementId, type MotifId } from '../src/elements';
+import {
+  FluidSimulation,
+  breatheElementalAura,
+  burstElementalContour,
+  type AuraState,
+} from '../src/fluid';
+import { buildKamon } from '../src/kamon-engine';
 import { generateKamon } from '../src/params';
-import { buildPlan } from '../src/paths';
 
-describe('FLUID_THEMES', () => {
-  const expectedIds: FluidThemeId[] = ['gold', 'crimson', 'indigo'];
+describe('ELEMENTS & MOTIF_ELEMENT', () => {
+  const expectedElements: ElementId[] = ['fire', 'thunder', 'water', 'wind', 'blossom'];
+  const allMotifs: MotifId[] = [
+    'tomoe', 'katabami', 'kikko', 'ume', 'sakura', 'asa',
+    'uroko', 'takanoha', 'kiku', 'seigaiha', 'shippo', 'tsuru',
+  ];
 
-  it('3つのテーマ(gold / crimson / indigo)が有効な有限値を持つ', () => {
-    for (const id of expectedIds) {
-      const t = FLUID_THEMES[id];
-      expect(t.id).toBe(id);
-      expect(t.nameJa.length).toBeGreaterThan(0);
-      expect(t.plumeLabel.length).toBeGreaterThan(0);
+  it('5つの属性(fire / thunder / water / wind / blossom)が有効な有限値を持つ', () => {
+    for (const id of expectedElements) {
+      const e = ELEMENTS[id];
+      expect(e.id).toBe(id);
+      expect(e.nameJa.length).toBeGreaterThan(0);
+      expect(e.subtitleJa.length).toBeGreaterThan(0);
+      expect(e.accentHex).toMatch(/^#[0-9a-fA-F]{6}$/);
+      expect(e.burstColors).toHaveLength(2);
 
-      for (const rgb of [t.bgTopRgb, t.bgBotRgb, t.inkRgb, t.inkThinRgb, t.glowRgb01, t.plumeRgb01, t.plumeRgb01Alt]) {
+      for (const rgb of [e.primaryRgb, e.secondaryRgb, e.highlightRgb]) {
         expect(rgb).toHaveLength(3);
         for (const c of rgb) {
           expect(Number.isFinite(c)).toBe(true);
@@ -22,9 +34,18 @@ describe('FLUID_THEMES', () => {
         }
       }
 
-      expect(t.defaultDissipation).toBeGreaterThan(0);
-      expect(t.defaultCurl).toBeGreaterThanOrEqual(0);
-      expect(t.defaultBloom).toBeGreaterThanOrEqual(0);
+      expect(e.dyeDissipation).toBeGreaterThan(0);
+      expect(e.curl).toBeGreaterThanOrEqual(0);
+      expect(e.viscosity).toBeGreaterThanOrEqual(0);
+      expect(e.bloomIntensity).toBeGreaterThan(0);
+      expect(e.opacityGain).toBeGreaterThan(0);
+    }
+  });
+
+  it('全12モチーフがいずれかの有効な属性に対応している', () => {
+    for (const motif of allMotifs) {
+      const el = MOTIF_ELEMENT[motif];
+      expect(expectedElements).toContain(el);
     }
   });
 });
@@ -36,9 +57,9 @@ describe('FluidSimulation', () => {
     expect(sim.getBackendName()).toBe('Canvas2D');
 
     sim.resize(1280, 720);
-    sim.splat(0.5, 0.5, 100, -100, 1, 0.8, 0.2);
+    sim.splat(0.5, 0.5, 100, -100, 0.9, 0.4, 0.2);
     sim.step(0.016, 1.0);
-    sim.render(1.0, { themeId: 'gold' });
+    sim.render(1.0, { highlightRgb: ELEMENTS.fire.highlightRgb });
     sim.clear();
     sim.dispose();
   });
@@ -66,27 +87,19 @@ describe('FluidSimulation', () => {
     expect(afterNaN.curl).toBe(32);
   });
 
-  it('Canvas2D モック環境でも Splat → Step → Render が破綻しない', () => {
-    const mockImageData = { data: new Uint8ClampedArray(64 * 64 * 4) };
+  it('Canvas2D モック環境で透明クリア描画・属性色スプラット・輪郭オーラが破綻しない', () => {
+    const clearRect = vi.fn();
     const mockCtx = {
-      fillStyle: '',
+      clearRect,
       globalAlpha: 1,
       globalCompositeOperation: 'source-over',
       imageSmoothingEnabled: true,
       imageSmoothingQuality: 'high',
-      createLinearGradient: () => ({ addColorStop() {} }),
-      createRadialGradient: () => ({ addColorStop() {} }),
       createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
       putImageData: () => {},
-      fillRect: () => {},
       drawImage: () => {},
       save: () => {},
       restore: () => {},
-      beginPath: () => {},
-      moveTo: () => {},
-      lineTo: () => {},
-      closePath: () => {},
-      fill: () => {},
     };
     const fakeCanvas = {
       width: 640,
@@ -94,21 +107,32 @@ describe('FluidSimulation', () => {
       getContext: (type: string) => (type === '2d' ? mockCtx : null),
     } as unknown as HTMLCanvasElement;
 
-    expect(mockImageData.data.length).toBe(64 * 64 * 4);
     const sim = new FluidSimulation(fakeCanvas);
     expect(sim.init()).toBe(true);
     expect(sim.getBackendName()).toBe('Canvas2D');
 
-    sim.splat(0.5, 0.5, 220, -340, 0.95, 0.76, 0.3, 0.03, 1.0);
+    const built = buildKamon(generateKamon('宮本武蔵'), {
+      ink: '#211c14',
+      paper: '#fbf8ee',
+      solidBg: false,
+    });
+    const elem = ELEMENTS.thunder;
+    const fakeFrame = {
+      getBoundingClientRect: () => ({ left: 200, top: 100, width: 240, height: 240 }),
+    } as unknown as HTMLElement;
+
+    const auraState: AuraState = { acc: 0, cursor: 0, sparkTimer: 0 };
+    burstElementalContour(sim, built.samplePoints, fakeFrame, elem, 12);
+    breatheElementalAura(sim, built.samplePoints, fakeFrame, elem, 0.05, 1.2, auraState);
     sim.step(0.016, 0.5);
-    sim.render(0.5, { themeId: 'crimson', bloomIntensity: 0.9 });
+    sim.render(0.5, {
+      highlightRgb: elem.highlightRgb,
+      bloomIntensity: elem.bloomIntensity,
+      opacityGain: elem.opacityGain,
+    });
+
+    expect(clearRect).toHaveBeenCalled();
     sim.clear();
     sim.dispose();
-  });
-
-  it('純粋プラン生成は従来と互換性を維持する', () => {
-    const plan = buildPlan(generateKamon('宮本武蔵'));
-    expect(plan.size).toBe(200);
-    expect(plan.motifElements.length).toBeGreaterThan(0);
   });
 });

@@ -1,41 +1,33 @@
 import './style.css';
+import { ELEMENTS, type ElementSpec } from './elements';
 import { generateKamon, normalizeName, type KamonParams } from './params';
-import { buildPlan } from './paths';
-import { renderKamon, type RenderOptions } from './render';
-import { kamonName, MOTIF_NAMES } from './name';
-import { exportPng, exportSvg } from './export';
-import { playCeremony, reducedMotion, type Ceremony } from './ceremony';
-import { playInkBurst, renderCrestMask, warmInk, brushDurationMs, bloomDurationMs, type InkHandle } from './ink';
 import {
-  FLUID_THEMES,
+  buildKamon,
+  createKamonSvgElement,
+  type GeneratedKamon,
+  type KamonRenderColors,
+} from './kamon-engine';
+import {
   FluidSimulation,
-  burstFromContour,
-  emitBottomPlume,
-  swirlAtCenter,
-  type FluidTheme,
-  type FluidThemeId,
+  breatheElementalAura,
+  burstElementalContour,
+  type AuraState,
 } from './fluid';
+import { exportPng, exportSvg } from './export';
 import {
   createRevealTimeline,
   createStageInteractive,
   playInvertFlip,
   playPageEntrance,
+  reducedMotion,
   resetRevealVisuals,
   revealResultContainer,
   setupActionButtons,
-  setupFluidPanelMotion,
   setupInputMotion,
   setupMagneticPrimaryButton,
   showToast,
   type RevealElements,
 } from './motion';
-
-/**
- * 開幕ゲートの上限(ms)。紋マスクと WebGL の支度が整うまで幕を上げないが、
- * 遅い端末で待ちぼうけにならないようここで打ち切る。打ち切った場合の遅れは
- * 墨側の絶対時計が吸収する(正しい位相から描き始める)。
- */
-const GATE_MS = 400;
 
 const fluidCanvas = document.getElementById('fluid-canvas') as HTMLCanvasElement;
 const ambientSvg = document.querySelector<SVGSVGElement>('.ambient svg');
@@ -56,21 +48,20 @@ const stageEl = document.querySelector('.stage') as HTMLElement;
 const frame = document.getElementById('kamon-frame') as HTMLElement;
 const stageRingEl = document.getElementById('stage-ring') as unknown as SVGSVGElement;
 const container = document.getElementById('kamon-container') as HTMLElement;
-const inkCanvas = document.getElementById('ink-canvas') as HTMLCanvasElement;
 const bloom = document.getElementById('bloom') as HTMLElement;
 const shockEl = document.getElementById('shockwave') as HTMLElement;
 const shockOuterEl = document.getElementById('shockwave-outer') as HTMLElement;
-const splashEl = document.getElementById('splash-layer') as unknown as SVGSVGElement;
 const burstLinesEl = document.getElementById('burst-lines') as unknown as SVGSVGElement;
-const elementEl = document.getElementById('element-layer') as unknown as SVGSVGElement;
-const incantEl = document.getElementById('incant') as HTMLElement;
 const shineEl = document.getElementById('shine') as HTMLElement;
 const ownerEl = document.getElementById('kamon-owner') as HTMLElement;
+const elementBadgeEl = document.getElementById('kamon-element-badge') as HTMLElement;
+const readingEl = document.getElementById('kamon-reading') as HTMLElement;
 const nameEl = document.getElementById('kamon-name') as HTMLElement;
 const sealEl = document.getElementById('kamon-seal') as HTMLElement;
 const sealRingEl = document.getElementById('seal-ring') as HTMLElement;
 const meiCutEl = document.getElementById('mei-cut') as HTMLElement;
 const metaEl = document.getElementById('kamon-meta') as HTMLElement;
+const storyEl = document.getElementById('kamon-story') as HTMLElement;
 const saveBtn = document.getElementById('save-btn') as HTMLButtonElement;
 const saveSvgBtn = document.getElementById('save-svg-btn') as HTMLButtonElement;
 const shareBtn = document.getElementById('share-btn') as HTMLButtonElement;
@@ -78,56 +69,30 @@ const invertBtn = document.getElementById('invert-btn') as HTMLButtonElement;
 const footerEl = document.querySelector('main footer') as HTMLElement;
 const toastEl = document.getElementById('toast') as HTMLElement;
 
-// 流体調律パネル要素
-const fluidToggleBtn = document.getElementById('fluid-panel-toggle') as HTMLButtonElement;
-const fluidBadgePill = document.getElementById('fluid-badge-pill') as HTMLElement;
-const fluidPanel = document.getElementById('fluid-panel') as HTMLElement;
-const fluidCloseBtn = document.getElementById('fluid-panel-close') as HTMLButtonElement;
-const fluidBackendBadge = document.getElementById('fluid-backend-badge') as HTMLElement;
-const themeButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('#theme-switcher .theme-btn'));
-const plumeToggle = document.getElementById('plume-toggle') as HTMLInputElement;
-const plumeFlavorEl = document.getElementById('plume-flavor') as HTMLElement;
-const rangeDissipation = document.getElementById('range-dissipation') as HTMLInputElement;
-const valDissipation = document.getElementById('val-dissipation') as HTMLElement;
-const rangeCurl = document.getElementById('range-curl') as HTMLInputElement;
-const valCurl = document.getElementById('val-curl') as HTMLElement;
-const rangeBloom = document.getElementById('range-bloom') as HTMLInputElement;
-const valBloom = document.getElementById('val-bloom') as HTMLElement;
-const fluidBurstBtn = document.getElementById('fluid-burst-btn') as HTMLButtonElement;
-const fluidClearBtn = document.getElementById('fluid-clear-btn') as HTMLButtonElement;
-
 interface State {
   name: string;
   params: KamonParams;
-  monName: string;
+  element: ElementSpec;
+  generated: GeneratedKamon;
   inverted: boolean;
 }
 
 let state: State | null = null;
-let ceremony: Ceremony | null = null;
-let ink: InkHandle | null = null;
 let fluid: FluidSimulation | null = null;
 let revealCtrl: { kill(): void } | null = null;
 let invertCtrl: { cancel(): void } | null = null;
 let inputMotion: ReturnType<typeof setupInputMotion> | null = null;
 let primaryBtnMotion: ReturnType<typeof setupMagneticPrimaryButton> | null = null;
 let stageInteractive: ReturnType<typeof createStageInteractive> | null = null;
-let drawSeq = 0; // draw 世代。非同期で用意した筆紋が古い生成に紛れ込むのを防ぐ
-let revealed = false; // result セクションを一度でも表示したか
-
-let themeId: FluidThemeId = 'gold';
-let plumeEnabled = !reducedMotion();
-let dyeDissipation = FLUID_THEMES.gold.defaultDissipation;
-let curlStrength = FLUID_THEMES.gold.defaultCurl;
-let bloomIntensity = FLUID_THEMES.gold.defaultBloom;
-let manualActiveUntil = 0;
+let drawSeq = 0;
+let revealed = false;
+const auraState: AuraState = { acc: 0, cursor: 0, sparkTimer: 0 };
 
 const revealEls: RevealElements = {
   ambientSvg,
   frame,
   stageRing: stageRingEl,
   container,
-  incantEl,
   bloom,
   shockEl,
   shockOuterEl,
@@ -135,248 +100,139 @@ const revealEls: RevealElements = {
   shineEl,
   meiCutEl,
   ownerEl,
+  elementBadgeEl,
+  readingEl,
   nameEl,
   sealEl,
   sealRingEl,
   metaEl,
+  storyEl,
   actionButtons: [saveBtn, saveSvgBtn, shareBtn, invertBtn],
 };
 
-const KANJI_NUM: Record<number, string> = {
-  3: '三', 4: '四', 5: '五', 6: '六', 7: '七',
-  8: '八', 9: '九', 10: '十', 11: '十一', 12: '十二',
-};
-
-function currentTheme(): FluidTheme {
-  return FLUID_THEMES[themeId];
+/** 画面プレビュー用配色（通常は背面流体を和紙ベール越しに透かす） */
+function previewColors(inverted: boolean): KamonRenderColors {
+  return inverted
+    ? { ink: '#fbf8ee', stroke: '#fbf8ee', paper: '#211c14', solidBg: true }
+    : { ink: '#211c14', stroke: '#211c14', paper: '#fbf8ee', solidBg: false };
 }
 
-/** 画面プレビュー用配色(通常は背面流体を透かすため transparentBg: true) */
-function previewColors(theme: FluidTheme, inverted: boolean): RenderOptions {
+/** 純粋 PNG 書き出し用配色（常に不透明の単体紋として保存） */
+function purePngColors(inverted: boolean): KamonRenderColors {
   return inverted
-    ? { ink: theme.crestCutout, paper: theme.crestInk, transparentBg: false }
-    : { ink: theme.crestInk, paper: theme.crestCutout, transparentBg: true };
+    ? { ink: '#fbf8ee', stroke: '#fbf8ee', paper: '#211c14', solidBg: true }
+    : { ink: '#211c14', stroke: '#211c14', paper: '#fbf8ee', solidBg: true };
 }
 
-/** 純粋 PNG 書き出し用配色(常に不透明の単体紋として保存) */
-function purePngColors(theme: FluidTheme, inverted: boolean): RenderOptions {
+/** 純粋 SVG 書き出し用配色（通常は背景なしの純粋ベクター、反転時は墨円盤付き） */
+function pureSvgColors(inverted: boolean): KamonRenderColors {
   return inverted
-    ? { ink: theme.exportBg, paper: theme.crestInk, transparentBg: false }
-    : { ink: theme.crestInk, paper: theme.exportBg, transparentBg: false };
-}
-
-/** 純粋 SVG 書き出し用配色(通常は背景なしの純粋ベクター、反転時は円盤地付き) */
-function pureSvgColors(theme: FluidTheme, inverted: boolean): RenderOptions {
-  return inverted
-    ? { ink: theme.crestCutout, paper: theme.crestInk, transparentBg: false }
-    : { ink: theme.crestInk, paper: theme.crestCutout, transparentBg: true };
+    ? { ink: '#fbf8ee', stroke: '#fbf8ee', paper: '#211c14', solidBg: true }
+    : { ink: '#211c14', stroke: '#211c14', paper: '#fbf8ee', solidBg: false };
 }
 
 function clampVal(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, Number.isFinite(v) ? v : min));
 }
 
-function syncFluidSettingsToEngine(): void {
-  fluid?.setSettings({
-    dyeDissipation,
-    curl: curlStrength,
-    bloomIntensity,
-  });
-}
-
-function syncFluidPanelUI(): void {
-  const theme = currentTheme();
-  for (const btn of themeButtons) {
-    const active = btn.dataset.theme === theme.id;
-    btn.classList.toggle('is-active', active);
-    btn.setAttribute('aria-pressed', String(active));
-  }
-  plumeToggle.checked = plumeEnabled;
-  plumeFlavorEl.textContent = theme.plumeLabel;
-
-  rangeDissipation.value = dyeDissipation.toFixed(2);
-  valDissipation.textContent = dyeDissipation.toFixed(2);
-
-  rangeCurl.value = String(Math.round(curlStrength));
-  valCurl.textContent = String(Math.round(curlStrength));
-
-  rangeBloom.value = bloomIntensity.toFixed(2);
-  valBloom.textContent = bloomIntensity.toFixed(2);
-}
-
-function applyTheme(nextId: FluidThemeId, resetDefaults: boolean): void {
-  themeId = nextId;
-  const theme = currentTheme();
-  document.body.dataset.theme = theme.id;
-  const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.setAttribute('content', theme.exportBg);
-
-  if (resetDefaults) {
-    dyeDissipation = theme.defaultDissipation;
-    curlStrength = theme.defaultCurl;
-    bloomIntensity = theme.defaultBloom;
-  }
-
-  syncFluidSettingsToEngine();
-  syncFluidPanelUI();
-  manualActiveUntil = performance.now() + 4000;
-
-  if (state) {
-    const svg = renderKamon(buildPlan(state.params), previewColors(theme, state.inverted));
-    container.replaceChildren(svg);
-    if (fluid) {
-      burstFromContour(fluid, svg, frame, theme, 24);
-    }
-  } else if (fluid) {
-    swirlAtCenter(fluid, frame, theme);
-  }
-}
-
-/** 銘・落款・紋籍の各テキストを用意する(銘は一文字ずつ span に分割) */
+/** 紋の銘・属性バッジ・読み・紋籍・由来をUIへ反映する */
 function setTexts(): void {
   if (!state) return;
-  const p = state.params;
-  ownerEl.textContent = `「${state.name}」の紋`;
+  const { name, params, element, generated } = state;
+  result.style.setProperty('--elem-accent', element.accentHex);
+
+  ownerEl.textContent = `「${name}」の紋`;
+  elementBadgeEl.textContent = `属性 ${element.nameJa} ・ ${element.subtitleJa}`;
+  readingEl.textContent = `読み：${generated.reading}`;
   nameEl.replaceChildren(
-    ...[...state.monName].map((ch) => {
+    ...[...generated.crestName].map((ch) => {
       const s = document.createElement('span');
       s.textContent = ch;
       return s;
     }),
   );
-  sealEl.textContent = [...state.name][0] ?? '紋';
+  sealEl.textContent = [...name][0] ?? '紋';
   metaEl.textContent =
-    `意匠 ${MOTIF_NAMES[p.motif]} ・ 紋数 ${KANJI_NUM[p.n]} ・ ` +
-    `紋籍 第${p.seed.toString(16).toUpperCase().padStart(8, '0')}号`;
+    `${generated.motifName} / ${generated.frameName} ・ ` +
+    `紋籍 第${params.seed.toString(16).toUpperCase().padStart(8, '0')}号`;
+  storyEl.textContent = generated.originStory;
 }
 
-/** 紋(SVG)から、筆演出が使う白=墨のマスクを起こす。失敗しても演出は続ける */
-function buildCrestMask(plan: ReturnType<typeof buildPlan>): Promise<HTMLCanvasElement | undefined> {
-  const maskSvg = renderKamon(plan, { ink: '#ffffff', paper: '#000000' });
-  maskSvg.setAttribute('width', '360');
-  maskSvg.setAttribute('height', '360');
-  return renderCrestMask(new XMLSerializer().serializeToString(maskSvg)).catch(() => undefined);
+/** プレビュー用 SVG を描画してステージへ差し込む */
+function renderPreviewStage(current: State): SVGSVGElement {
+  const colors = previewColors(current.inverted);
+  const built = buildKamon(current.params, colors);
+  current.generated = built;
+  const svg = createKamonSvgElement(built, colors);
+  container.classList.toggle('is-inverted', current.inverted);
+  container.replaceChildren(svg);
+  return svg;
 }
 
-async function draw(withCeremony: boolean): Promise<void> {
+/** 属性に合わせた背面流体パラメータへ切り替え、前回の残滓を清める */
+function applyElementFluidSettings(element: ElementSpec): void {
+  if (!fluid) return;
+  auraState.acc = 0;
+  auraState.cursor = 0;
+  auraState.sparkTimer = 0;
+  fluid.clear();
+  fluid.setSettings({
+    dyeDissipation: element.dyeDissipation,
+    curl: element.curl,
+    viscosity: element.viscosity,
+    bloomIntensity: element.bloomIntensity,
+  });
+}
+
+function draw(withCeremony: boolean): void {
   if (!state) return;
-  const seq = ++drawSeq; // draw 世代。非同期の支度が古い生成に紛れ込むのを防ぐ
-  ceremony?.cancel();
-  ceremony = null;
-  ink?.cancel();
-  ink = null;
+  const current = state;
+  const seq = ++drawSeq;
   revealCtrl?.kill();
   revealCtrl = null;
   invertCtrl?.cancel();
   invertCtrl = null;
   stageInteractive?.stop();
 
-  const plan = buildPlan(state.params);
-  const theme = currentTheme();
-  const animated = withCeremony && !reducedMotion();
-
-  /*
-   * 開幕ゲート — 支度が済むまで幕を上げない。
-   */
-  let mask: HTMLCanvasElement | undefined;
-  let pending: Promise<HTMLCanvasElement | undefined> | undefined;
-  if (animated) {
-    pending = buildCrestMask(plan);
-    warmInk(inkCanvas);
-    mask = await Promise.race([
-      pending,
-      new Promise<undefined>((r) => setTimeout(() => r(undefined), GATE_MS)),
-    ]);
-    if (seq !== drawSeq) return; // 待つ間に次の生成が始まっていた
-  }
-
-  const svg = renderKamon(plan, previewColors(theme, state.inverted));
-  container.replaceChildren(svg);
+  renderPreviewStage(current);
   setTexts();
+  applyElementFluidSettings(current.element);
+
   const isFirstReveal = !revealed;
   revealed = true;
   revealResultContainer(result, stageEl, isFirstReveal);
 
+  const animated = withCeremony && !reducedMotion();
   if (!animated) {
-    // 儀式を伴わない表示(共有リンクからの復元など)でも箔押し・チルト・輪郭バーストを効かせる
     resetRevealVisuals(revealEls);
     stageInteractive?.start();
-    manualActiveUntil = performance.now() + 4500;
-    requestAnimationFrame(() => {
-      if (seq === drawSeq && fluid) {
-        burstFromContour(fluid, container.querySelector('svg'), frame, currentTheme(), 20);
-      }
-    });
+    if (fluid && !reducedMotion()) {
+      requestAnimationFrame(() => {
+        if (seq === drawSeq && state && fluid) {
+          burstElementalContour(fluid, state.generated.samplePoints, frame, state.element);
+        }
+      });
+    }
     return;
   }
 
-  {
-    const { seed, n } = state.params;
-
-    if (fluid) {
-      swirlAtCenter(fluid, frame, theme);
-    }
-
-    // 拍子(拡散フェーズ + 筆フェーズ)。ink.ts と揃える
-    const totalMs = brushDurationMs(n);
-    const bloomMs = bloomDurationMs();
-    const startMs = 500; // 最初の一滴まで(詠唱テキストを単独で浮かび上がらせる時間)
-    const writeStartMs = startMs + bloomMs; // 筆フェーズ開始(拡散が引いた後)
-    const writeMs = totalMs - bloomMs; // 筆フェーズの長さ
-    const climaxAt = writeStartMs + writeMs; // 紋の書き上がり = 決めの時刻
-
-    // 演出全体で共有する時計の原点。GSAP も WebGL もここからの経過で動かす
-    const t0 = performance.now();
-
-    ceremony = playCeremony(svg, plan, {
-      inverted: state.inverted,
-      seed,
-      splash: splashEl,
-      element: elementEl,
-      motif: state.params.motif,
-      minimal: true,
-      burstAt: writeStartMs,
-      climaxAt,
-      splashColor: theme.splashColor,
-    });
-
-    const startInk = (crest: HTMLCanvasElement): void => {
-      ink = playInkBurst(inkCanvas, {
-        seed,
-        n,
-        startAt: t0 + startMs,
-        durationMs: totalMs + 400,
-        crest,
-        inkRgb: theme.inkRgb,
-        inkThinRgb: theme.inkThinRgb,
-      });
-    };
-    if (mask) {
-      startInk(mask);
-    } else {
-      pending?.then((late) => {
-        if (seq !== drawSeq || !late) return;
-        startInk(late);
-      });
-    }
-
-    revealCtrl = createRevealTimeline(revealEls, {
-      writeStartMs,
-      climaxAtMs: climaxAt,
-      seed,
-      n,
-      burstColors: theme.burstColors,
-      onClimax: () => {
-        if (seq !== drawSeq || !fluid) return;
-        manualActiveUntil = performance.now() + 5000;
-        burstFromContour(fluid, container.querySelector('svg'), frame, currentTheme(), 24);
-      },
-      onFoilReady: () => stageInteractive?.start(),
-    });
-  }
+  revealCtrl = createRevealTimeline(revealEls, {
+    seed: current.params.seed,
+    n: current.params.symmetry,
+    burstColors: current.element.burstColors,
+    onClimax: () => {
+      if (seq !== drawSeq || !fluid || !state) return;
+      burstElementalContour(fluid, state.generated.samplePoints, frame, state.element);
+    },
+    onFoilReady: () => {
+      if (seq === drawSeq) {
+        stageInteractive?.start();
+      }
+    },
+  });
 }
 
-function generate(rawName: string, withCeremony: boolean = true): void {
+function generate(rawName: string, withCeremony = true): void {
   const name = normalizeName(rawName);
   if (!name) {
     inputMotion?.shake();
@@ -387,9 +243,14 @@ function generate(rawName: string, withCeremony: boolean = true): void {
     primaryBtnMotion?.pulseSubmit();
   }
   const params = generateKamon(name);
-  state = { name, params, monName: kamonName(params), inverted: state?.inverted ?? false };
+  const element = ELEMENTS[params.element];
+  const inverted = state?.inverted ?? false;
+  const generated = buildKamon(params, previewColors(inverted));
+  state = { name, params, element, generated, inverted };
+
   input.blur();
-  void draw(withCeremony);
+  draw(withCeremony);
+
   const url = new URL(location.href);
   url.searchParams.set('n', name);
   history.replaceState(null, '', url);
@@ -401,14 +262,16 @@ form.addEventListener('submit', (e) => {
   if (window.matchMedia('(max-width: 600px)').matches) {
     setTimeout(() => {
       frame.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 400);
+    }, 360);
   }
 });
 
-// 純粋な家紋単体 PNG 書き出し(背面流体エフェクトと分離)
+// 純粋な家紋単体 PNG 書き出し（背面流体エフェクトと分離）
 saveBtn.addEventListener('click', () => {
   if (!state) return;
-  const pureSvg = renderKamon(buildPlan(state.params), purePngColors(currentTheme(), state.inverted));
+  const colors = purePngColors(state.inverted);
+  const pureBuilt = buildKamon(state.params, colors);
+  const pureSvg = createKamonSvgElement(pureBuilt, colors);
   exportPng(pureSvg, `kamon-${state.name}.png`)
     .then(() => {
       showToast(toastEl, '純粋PNGを保存しました');
@@ -419,11 +282,13 @@ saveBtn.addEventListener('click', () => {
     });
 });
 
-// 純粋な家紋単体 SVG 書き出し(背面流体エフェクトと分離)
+// 純粋な家紋単体 SVG 書き出し（背面流体エフェクトと分離）
 saveSvgBtn.addEventListener('click', () => {
   if (!state) return;
   try {
-    const pureSvg = renderKamon(buildPlan(state.params), pureSvgColors(currentTheme(), state.inverted));
+    const colors = pureSvgColors(state.inverted);
+    const pureBuilt = buildKamon(state.params, colors);
+    const pureSvg = createKamonSvgElement(pureBuilt, colors);
     exportSvg(pureSvg, `kamon-${state.name}.svg`);
     showToast(toastEl, '純粋SVGを保存しました');
   } catch (err) {
@@ -435,7 +300,7 @@ saveSvgBtn.addEventListener('click', () => {
 shareBtn.addEventListener('click', () => {
   if (!state) return;
   const url = new URL(location.href);
-  const text = `「${state.name}」の紋は「${state.monName}」でした。 #あなたの紋`;
+  const text = `「${state.name}」の紋は「${state.generated.crestName}」（属性：${state.element.nameJa}）でした。 #あなたの紋`;
   const intent = new URL('https://twitter.com/intent/tweet');
   intent.searchParams.set('text', text);
   intent.searchParams.set('url', url.toString());
@@ -445,11 +310,7 @@ shareBtn.addEventListener('click', () => {
 
 invertBtn.addEventListener('click', () => {
   if (!state) return;
-  ++drawSeq; // 待機中の非同期ゲートがあれば無効化
-  ceremony?.cancel();
-  ceremony = null;
-  ink?.cancel();
-  ink = null;
+  ++drawSeq;
   revealCtrl?.kill();
   revealCtrl = null;
   invertCtrl?.cancel();
@@ -459,13 +320,12 @@ invertBtn.addEventListener('click', () => {
   state.inverted = !state.inverted;
   invertBtn.setAttribute('aria-pressed', String(state.inverted));
   const current = state;
+
   invertCtrl = playInvertFlip(
     container,
     stageRingEl,
     () => {
-      const plan = buildPlan(current.params);
-      const svg = renderKamon(plan, previewColors(currentTheme(), current.inverted));
-      container.replaceChildren(svg);
+      renderPreviewStage(current);
       setTexts();
       result.hidden = false;
       revealed = true;
@@ -475,149 +335,25 @@ invertBtn.addEventListener('click', () => {
       invertCtrl = null;
       stageInteractive?.start();
       stageInteractive?.sweepFoil();
-      if (fluid) {
-        manualActiveUntil = performance.now() + 4500;
-        burstFromContour(fluid, container.querySelector('svg'), frame, currentTheme(), 20);
+      if (fluid && !reducedMotion()) {
+        burstElementalContour(fluid, current.generated.samplePoints, frame, current.element);
       }
     },
   );
 });
 
-/* ---------------- 流体メインループ・ドラッグ連動・調律UI初期化 ---------------- */
+/* ---------------- 背面属性流体メインループ ---------------- */
 
 function initFluidLayer(): void {
   fluid = new FluidSimulation(fluidCanvas);
   fluid.init();
   fluid.resize(window.innerWidth, window.innerHeight);
-  syncFluidSettingsToEngine();
-
-  const backendName = fluid.getBackendName();
-  fluidBackendBadge.textContent = backendName;
-  fluidBadgePill.textContent = backendName === 'WebGL2 GPU' ? 'WebGL2' : 'Canvas2D';
-
-  const panelCtrl = setupFluidPanelMotion(fluidPanel, fluidToggleBtn, fluidCloseBtn);
-  panelCtrl.setOpen(window.innerWidth >= 1100, true);
-  syncFluidPanelUI();
-
-  for (const btn of themeButtons) {
-    btn.addEventListener('click', () => {
-      const next = btn.dataset.theme as FluidThemeId | undefined;
-      if (!next || !(next in FLUID_THEMES) || next === themeId) return;
-      applyTheme(next, true);
-      showToast(toastEl, `テーマ「${currentTheme().nameJa}」に切り替えました`);
-    });
-  }
-
-  plumeToggle.addEventListener('change', () => {
-    plumeEnabled = plumeToggle.checked;
-    manualActiveUntil = performance.now() + 3000;
-    showToast(toastEl, plumeEnabled ? '常時プルームをONにしました' : '常時プルームをOFFにしました');
-  });
-
-  rangeDissipation.addEventListener('input', () => {
-    dyeDissipation = clampVal(parseFloat(rangeDissipation.value), 0.15, 2.4);
-    valDissipation.textContent = dyeDissipation.toFixed(2);
-    syncFluidSettingsToEngine();
-  });
-
-  rangeCurl.addEventListener('input', () => {
-    curlStrength = clampVal(parseFloat(rangeCurl.value), 0, 60);
-    valCurl.textContent = String(Math.round(curlStrength));
-    syncFluidSettingsToEngine();
-  });
-
-  rangeBloom.addEventListener('input', () => {
-    bloomIntensity = clampVal(parseFloat(rangeBloom.value), 0, 1.5);
-    valBloom.textContent = bloomIntensity.toFixed(2);
-    syncFluidSettingsToEngine();
-  });
-
-  fluidBurstBtn.addEventListener('click', () => {
-    if (!fluid) return;
-    manualActiveUntil = performance.now() + 5000;
-    const theme = currentTheme();
-    if (state) {
-      burstFromContour(fluid, container.querySelector('svg'), frame, theme, 26);
-    } else {
-      swirlAtCenter(fluid, frame, theme);
-    }
-  });
-
-  fluidClearBtn.addEventListener('click', () => {
-    fluid?.clear();
-    showToast(toastEl, '流体を清めました');
-  });
-
-  // 背景ドラッグによる流体スプラット
-  let dragging = false;
-  let lastX = 0;
-  let lastY = 0;
-  let lastTime = 0;
-
-  window.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
-    const target = e.target as HTMLElement | null;
-    if (target?.closest('input, button, select, label, a, #fluid-panel, #fluid-panel-toggle')) {
-      return;
-    }
-    dragging = true;
-    lastX = e.clientX;
-    lastY = e.clientY;
-    lastTime = performance.now();
-    manualActiveUntil = lastTime + 5000;
-
-    if (fluid) {
-      const viewW = Math.max(1, window.innerWidth);
-      const viewH = Math.max(1, window.innerHeight);
-      const theme = currentTheme();
-      const col = theme.glowRgb01;
-      fluid.splat(
-        e.clientX / viewW,
-        e.clientY / viewH,
-        (Math.random() - 0.5) * 260,
-        -80 - Math.random() * 140,
-        col[0],
-        col[1],
-        col[2],
-        0.024,
-        0.85,
-      );
-    }
-  });
-
-  window.addEventListener('pointermove', (e) => {
-    if (!dragging || !fluid) return;
-    const now = performance.now();
-    const dt = Math.max(0.004, (now - lastTime) / 1000);
-    const dx = e.clientX - lastX;
-    const dy = e.clientY - lastY;
-    lastX = e.clientX;
-    lastY = e.clientY;
-    lastTime = now;
-    manualActiveUntil = now + 5000;
-
-    const viewW = Math.max(1, window.innerWidth);
-    const viewH = Math.max(1, window.innerHeight);
-    const vx = clampVal(dx / dt, -2600, 2600);
-    const vy = clampVal(dy / dt, -2600, 2600);
-    const theme = currentTheme();
-    const col = Math.random() < 0.35 ? theme.plumeRgb01Alt : theme.glowRgb01;
-    fluid.splat(e.clientX / viewW, e.clientY / viewH, vx, vy, col[0], col[1], col[2], 0.024, 0.92);
-  });
-
-  const endDrag = (): void => {
-    dragging = false;
-  };
-  window.addEventListener('pointerup', endDrag);
-  window.addEventListener('pointercancel', endDrag);
 
   window.addEventListener('resize', () => {
     fluid?.resize(window.innerWidth, window.innerHeight);
   });
 
-  const plumeAcc = { value: 0 };
   let lastFrameMs = performance.now();
-
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
       lastFrameMs = performance.now();
@@ -629,144 +365,69 @@ function initFluidLayer(): void {
       const dt = clampVal((nowMs - lastFrameMs) / 1000, 0.001, 0.05);
       lastFrameMs = nowMs;
       const timeSec = nowMs / 1000;
-      const theme = currentTheme();
 
-      let centerXNorm = 0.5;
-      if (!result.hidden) {
-        const rect = frame.getBoundingClientRect();
-        if (rect.width > 4) {
-          centerXNorm = clampVal((rect.left + rect.width * 0.5) / Math.max(1, window.innerWidth), 0.15, 0.85);
-        }
-      }
-
-      if (plumeEnabled) {
-        emitBottomPlume(fluid, theme, dt, timeSec, centerXNorm, plumeAcc);
-      }
-
-      if (!reducedMotion() || plumeEnabled || nowMs < manualActiveUntil) {
+      if (state && !reducedMotion()) {
+        breatheElementalAura(
+          fluid,
+          state.generated.samplePoints,
+          frame,
+          state.element,
+          dt,
+          timeSec,
+          auraState,
+        );
         fluid.step(dt, timeSec);
+        fluid.render(timeSec, {
+          highlightRgb: state.element.highlightRgb,
+          bloomIntensity: state.element.bloomIntensity,
+          opacityGain: state.element.opacityGain,
+          bloom: state.element.bloomIntensity > 0.005,
+        });
       }
-      fluid.render(timeSec, {
-        themeId: theme.id,
-        bgTopRgb: theme.bgTopRgb,
-        bgBotRgb: theme.bgBotRgb,
-        bloomIntensity,
-        bloom: bloomIntensity > 0.005,
-        caustics: theme.caustics,
-        heatGlow: theme.heatGlow,
-      });
     } else {
       lastFrameMs = nowMs;
     }
     requestAnimationFrame(frameLoop);
   };
 
-  if (!reducedMotion()) {
-    swirlAtCenter(fluid, frame, currentTheme());
-  }
   requestAnimationFrame(frameLoop);
 }
 
-/* デバッグギャラリー: ?debug=gallery で多数のシードを一覧表示 */
+/* デバッグギャラリー: ?debug=gallery で全紋様・属性のサンプルを一覧表示 */
 function renderGallery(): void {
   const names = [
     '山田太郎', '佐藤花子', 'すずき', 'タナカ', 'watanabe', 'ito hiroshi',
-    '高橋', '小林一茶', '紫式部', '宮本武蔵', 'あい', 'ん',
+    '高橋', '小林一茶', '紫式部', '宮本武蔵', '織田信長', '源義経',
     'Claude', 'Anthropic', 'kamon', '紋', '雪月花', '風林火山',
-    '春夏秋冬', 'a', 'zz', '12345', '田中田中田中', '東京都港区',
+    '春夏秋冬', '鳴神', '龍神', '嵐山', 'さくら', '鶴亀',
   ];
   document.querySelector('main')!.style.display = 'none';
   const grid = document.createElement('div');
   grid.id = 'gallery';
-  const q = new URLSearchParams(location.search);
-  const forceMotif = q.get('motif') as KamonParams['motif'] | null;
-  const forceStyle = q.get('style') as KamonParams['lineStyle'] | null;
-  const forceComp = q.get('comp') as KamonParams['composition'] | null;
-  const theme = currentTheme();
-  names.forEach((n, i) => {
-    let params = generateKamon(n);
-    if (forceMotif) params = { ...params, motif: forceMotif, n: 3 + (i % 10) };
-    if (forceStyle) params = { ...params, lineStyle: forceStyle };
-    if (forceComp) params = { ...params, composition: forceComp, accent: 'none' };
+  const colors = purePngColors(false);
+
+  names.forEach((n) => {
+    const params = generateKamon(n);
+    const elem = ELEMENTS[params.element];
+    const generated = buildKamon(params, colors);
     const fig = document.createElement('figure');
-    fig.appendChild(renderKamon(buildPlan(params), purePngColors(theme, false)));
+    fig.appendChild(createKamonSvgElement(generated, colors));
+
     const cap = document.createElement('figcaption');
-    cap.textContent = `${n} — ${kamonName(params)}`;
+    cap.textContent = `${n} — ${generated.crestName}`;
+    const elemTag = document.createElement('span');
+    elemTag.className = 'gallery-elem';
+    elemTag.textContent = `属性:${elem.nameJa} / ${generated.reading}`;
+    cap.appendChild(document.createElement('br'));
+    cap.appendChild(elemTag);
     fig.appendChild(cap);
     grid.appendChild(fig);
   });
   document.body.appendChild(grid);
 }
 
-/* デバッグ: ?debug=ink&n=名前&t=秒 で筆紋を任意時刻で凍結表示 */
-async function freezeInk(): Promise<void> {
-  const q = new URLSearchParams(location.search);
-  const name = normalizeName(q.get('n') ?? '宮本武蔵');
-  const params = generateKamon(name);
-  const theme = currentTheme();
-  state = { name, params, monName: kamonName(params), inverted: false };
-  const plan = buildPlan(params);
-  container.replaceChildren(renderKamon(plan, purePngColors(theme, false)));
-  setTexts();
-  result.hidden = false;
-  document.querySelector('.stage')?.scrollIntoView({ block: 'center' });
-
-  const maskSvg = renderKamon(plan, { ink: '#ffffff', paper: '#000000' });
-  maskSvg.setAttribute('width', '360');
-  maskSvg.setAttribute('height', '360');
-  const mask = await renderCrestMask(new XMLSerializer().serializeToString(maskSvg));
-
-  const freeze = (t: number): void => {
-    ink?.cancel();
-    ink = playInkBurst(inkCanvas, {
-      seed: params.seed,
-      n: params.n,
-      startAt: performance.now(),
-      durationMs: 2000,
-      crest: mask,
-      freezeAt: t,
-      inkRgb: theme.inkRgb,
-      inkThinRgb: theme.inkThinRgb,
-    });
-  };
-  freeze(Number(q.get('t') ?? '0.5'));
-
-  interface InkDebug { freeze: (t: number) => void; cap: () => string }
-  (window as unknown as { ink: InkDebug }).ink = {
-    freeze,
-    cap: (): string => {
-      const side = 480;
-      const out = document.createElement('canvas');
-      out.width = side;
-      out.height = side;
-      const ctx = out.getContext('2d')!;
-      ctx.fillStyle = theme.exportBg;
-      ctx.fillRect(0, 0, side, side);
-      ctx.drawImage(inkCanvas, 0, 0, side, side);
-      return out.toDataURL('image/png').split(',')[1];
-    },
-  };
-}
-
-function scheduleWarm(): void {
-  const warm = (): void => { warmInk(inkCanvas); };
-  const idle = (window as unknown as {
-    requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void;
-  }).requestIdleCallback;
-  if (idle) idle(warm, { timeout: 300 });
-  else setTimeout(warm, 200);
-  input.addEventListener('focus', () => setTimeout(warm, 0), { once: true });
-}
-
 const query = new URLSearchParams(location.search);
-if (query.get('debug') === 'ink') {
-  fluidPanel.hidden = true;
-  fluidToggleBtn.hidden = true;
-  fluidCanvas.hidden = true;
-  freezeInk();
-} else if (query.get('debug') === 'gallery') {
-  fluidPanel.hidden = true;
-  fluidToggleBtn.hidden = true;
+if (query.get('debug') === 'gallery') {
   fluidCanvas.hidden = true;
   renderGallery();
 } else {
@@ -791,7 +452,7 @@ if (query.get('debug') === 'ink') {
     },
     { instant: Boolean(initial) },
   );
-  scheduleWarm();
+
   if (initial) {
     input.value = initial;
     generate(initial, false);

@@ -1,90 +1,26 @@
 /*
- * あなたの紋 — リアルタイム2D流体 × 家紋ステージ
- * Layer 1 (背面): WebGL2 / Canvas2D 流体エフェクト
- * Layer 2 (前面): 透過家紋 SVG + 結界環 + 和モダンUI + 流体調律ドロワー
+ * あなたの紋 — 和紙「紋帳の昼」 × 5属性自動2D流体
+ * Layer 1 (背面): WebGL2 / Canvas2D 透明透過流体エフェクト（紋の輪郭から発動）
+ * Layer 2 (前面): 半透明和紙ベール付き紋場 + 伝統和紋SVG + 和紙UI
  */
 
-:root,
-body[data-theme='gold'] {
-  --ji: #0a090e;
-  --washi: #f6efe0;
-  --sumi: #0e0d14;
-  --shu: #c94432;
-  --shu-deep: #8f261a;
-  --kin: #e5b85c;
-  --accent-strong: #ffe7a8;
-  --accent-soft: rgba(229, 184, 92, 0.16);
-  --accent-border: rgba(229, 184, 92, 0.42);
-  --text: #f6efe0;
-  --dim: rgba(246, 239, 224, 0.68);
-  --btn-top: #cf4a39;
-  --btn-mid: #bc4232;
-  --btn-bot: #91261a;
-  --btn-text-col: #fbf4e4;
-  --btn-shadow: rgba(188, 66, 50, 0.46);
-  --crest-shadow: drop-shadow(0 0 22px rgba(229, 184, 92, 0.28));
-  --stage-tint: radial-gradient(circle at 50% 45%, rgba(22, 19, 30, 0.42), rgba(10, 9, 14, 0.62));
-  --stage-inner-glow: rgba(229, 184, 92, 0.18);
-  --bloom-rgba: rgba(229, 184, 92, 0.26);
-  --panel-bg: rgba(14, 13, 19, 0.8);
-  --panel-elevated: rgba(26, 24, 34, 0.78);
-  --panel-border: rgba(255, 240, 200, 0.15);
-  --rule-color: rgba(246, 239, 224, 0.28);
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.8 0 0 0 0 0.72 0 0 0 0 0.55 0 0 0 0.5 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-
-body[data-theme='crimson'] {
-  --ji: #100709;
-  --washi: #fff1e4;
-  --sumi: #14080a;
-  --shu: #e54822;
-  --shu-deep: #9e210e;
-  --kin: #ff8a4c;
-  --accent-strong: #ffd6ab;
-  --accent-soft: rgba(255, 107, 61, 0.18);
-  --accent-border: rgba(255, 138, 76, 0.46);
-  --text: #fff1e4;
-  --dim: rgba(255, 241, 228, 0.7);
-  --btn-top: #ff7040;
-  --btn-mid: #e54822;
-  --btn-bot: #a6220e;
-  --btn-text-col: #fff6eb;
-  --btn-shadow: rgba(229, 72, 34, 0.5);
-  --crest-shadow: drop-shadow(0 0 24px rgba(255, 92, 42, 0.34));
-  --stage-tint: radial-gradient(circle at 50% 45%, rgba(30, 12, 14, 0.4), rgba(14, 6, 8, 0.62));
-  --stage-inner-glow: rgba(255, 107, 61, 0.22);
-  --bloom-rgba: rgba(255, 92, 40, 0.28);
-  --panel-bg: rgba(20, 10, 11, 0.82);
-  --panel-elevated: rgba(36, 17, 18, 0.8);
-  --panel-border: rgba(255, 190, 150, 0.16);
-  --rule-color: rgba(255, 241, 228, 0.28);
-}
-
-body[data-theme='indigo'] {
-  --ji: #061124;
-  --washi: #eaf6ff;
-  --sumi: #071326;
-  --shu: #3a9ce8;
-  --shu-deep: #155992;
-  --kin: #52c4ff;
-  --accent-strong: #d4f1ff;
-  --accent-soft: rgba(82, 196, 255, 0.16);
-  --accent-border: rgba(127, 212, 255, 0.44);
-  --text: #eaf6ff;
-  --dim: rgba(234, 246, 255, 0.7);
-  --btn-top: #4eb8f7;
-  --btn-mid: #2888cc;
-  --btn-bot: #14578f;
-  --btn-text-col: #f2faff;
-  --btn-shadow: rgba(52, 158, 232, 0.46);
-  --crest-shadow: drop-shadow(0 0 22px rgba(82, 196, 255, 0.32));
-  --stage-tint: radial-gradient(circle at 50% 45%, rgba(12, 28, 54, 0.4), rgba(5, 14, 30, 0.62));
-  --stage-inner-glow: rgba(82, 196, 255, 0.22);
-  --bloom-rgba: rgba(82, 196, 255, 0.26);
-  --panel-bg: rgba(8, 18, 36, 0.8);
-  --panel-elevated: rgba(16, 34, 64, 0.78);
-  --panel-border: rgba(160, 225, 255, 0.16);
-  --rule-color: rgba(234, 246, 255, 0.28);
+:root {
+  --washi-top: #f8f3e7;
+  --washi: #f1ead8;
+  --washi-edge: #e4d9bf;
+  --paper: #fbf8ee;
+  --sumi: #211c14;
+  --shu: #bc4232;
+  --shu-deep: #99291d;
+  --kin: #8f7536;
+  --text: #2a241a;
+  --dim: #8a8068;
+  --elem-accent: #bc4232;
+  --accent-soft: rgba(143, 117, 54, 0.12);
+  --accent-border: rgba(143, 117, 54, 0.36);
+  --rule-color: rgba(42, 36, 26, 0.24);
+  --panel-border: rgba(42, 36, 26, 0.14);
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.28 0 0 0 0 0.22 0 0 0 0 0.14 0 0 0 0.45 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 * {
@@ -99,8 +35,12 @@ body[data-theme='indigo'] {
 html {
   min-height: 100%;
   overflow-x: hidden;
-  background: var(--ji);
-  transition: background-color 0.4s ease;
+  background: radial-gradient(
+    ellipse at 50% 22%,
+    var(--washi-top) 0%,
+    var(--washi) 58%,
+    var(--washi-edge) 100%
+  );
 }
 
 body {
@@ -114,32 +54,31 @@ body {
   line-height: 1.8;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
-  transition: color 0.35s ease;
 }
 
-/* 微細な紙・漆の質感 */
+/* 和紙の微細な繊維質感 */
 body::before {
   content: '';
   position: fixed;
   inset: 0;
   background: var(--grain);
-  opacity: 0.032;
+  opacity: 0.045;
   pointer-events: none;
   z-index: 1;
 }
 
 ::selection {
   background: var(--shu);
-  color: var(--washi);
+  color: var(--paper);
 }
 
 :focus-visible {
-  outline: 2px solid var(--kin);
+  outline: 2px solid var(--shu);
   outline-offset: 3px;
   border-radius: 2px;
 }
 
-/* ---------- Layer 1: 背面リアルタイム2D流体 ---------- */
+/* ---------- Layer 1: 背面リアルタイム2D流体（紋の裏で静かに息づく） ---------- */
 
 .fluid-canvas {
   position: fixed;
@@ -151,7 +90,7 @@ body::before {
   display: block;
 }
 
-/* ---------- 環境光: 巡るコンパス円 ---------- */
+/* ---------- 環境光: 巡る作図コンパス円 ---------- */
 
 .ambient {
   position: fixed;
@@ -161,7 +100,7 @@ body::before {
   pointer-events: none;
   overflow: hidden;
   z-index: 1;
-  opacity: 0.42;
+  opacity: 0.85;
 }
 
 .ambient svg {
@@ -170,12 +109,7 @@ body::before {
   flex: none;
 }
 
-.ambient svg g:first-child {
-  stroke: var(--kin);
-  transition: stroke 0.35s ease;
-}
-
-/* ---------- レイアウト(Layer 2 前面) ---------- */
+/* ---------- レイアウト (Layer 2 前面) ---------- */
 
 main {
   position: relative;
@@ -189,9 +123,8 @@ main {
 .emblem {
   width: 2.1rem;
   margin: 0 auto 0.8rem;
-  color: var(--kin);
-  opacity: 0.95;
-  transition: color 0.35s ease;
+  color: var(--sumi);
+  opacity: 0.9;
 }
 
 .emblem svg {
@@ -205,9 +138,8 @@ main {
   font-size: 0.7rem;
   letter-spacing: 0.6em;
   text-indent: 0.6em;
-  color: var(--kin);
+  color: var(--shu);
   margin: 0 0 0.55rem;
-  transition: color 0.35s ease;
 }
 
 h1 {
@@ -219,8 +151,8 @@ h1 {
   letter-spacing: 0;
   text-indent: 0;
   margin: 0 0 0.8rem;
-  color: var(--text);
-  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.45);
+  color: var(--sumi);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.7);
 }
 
 h1 .char {
@@ -237,18 +169,18 @@ header {
   margin-bottom: clamp(1.3rem, 3.2vh, 2.4rem);
 }
 
-/* 筆の一条(両端が細る発光罫線) */
+/* 筆の一条 (両端が細る墨罫線) */
 .header-rule {
   display: block;
   width: 11.5rem;
   height: 2px;
   margin: 1.3rem auto 0;
-  background: linear-gradient(90deg, transparent, var(--kin), transparent);
-  opacity: 0.72;
+  background: linear-gradient(90deg, transparent, var(--sumi), transparent);
+  opacity: 0.52;
   transform-origin: center;
 }
 
-/* ---------- 入力 ---------- */
+/* ---------- 入力フォーム ---------- */
 
 form {
   display: flex;
@@ -295,11 +227,11 @@ form {
   font: inherit;
   font-size: 1.08rem;
   text-align: center;
-  color: var(--text);
+  color: var(--sumi);
   border: none;
   border-radius: 0;
   outline: none;
-  caret-color: var(--kin);
+  caret-color: var(--shu);
   background: transparent;
 }
 
@@ -318,7 +250,7 @@ form {
 
 .input-line.active {
   height: 2px;
-  background: linear-gradient(90deg, transparent, var(--accent-strong), transparent);
+  background: linear-gradient(90deg, transparent, var(--sumi), transparent);
   transform: scaleX(0);
   transform-origin: center;
   opacity: 0;
@@ -326,7 +258,7 @@ form {
 
 #name-input::placeholder {
   color: var(--dim);
-  opacity: 0.72;
+  opacity: 0.8;
   font-size: 0.85rem;
   letter-spacing: 0.04em;
 }
@@ -346,24 +278,24 @@ button {
   font-weight: 600;
   letter-spacing: 0.4em;
   text-indent: 0.4em;
-  color: var(--btn-text-col);
-  background: linear-gradient(180deg, var(--btn-top) 0%, var(--btn-mid) 45%, var(--btn-bot) 100%);
+  color: var(--paper);
+  background: linear-gradient(180deg, #cf4a39 0%, var(--shu) 48%, var(--shu-deep) 100%);
   border: none;
   padding: 0.85rem 3.2rem;
   clip-path: polygon(
     16px 0, 100% 0, 100% calc(100% - 16px),
     calc(100% - 16px) 100%, 0 100%, 0 16px
   );
-  filter: drop-shadow(0 10px 18px var(--btn-shadow));
+  filter: drop-shadow(0 10px 18px rgba(153, 41, 29, 0.3));
   transition: filter 0.2s ease;
 }
 
 #generate-btn:hover {
-  filter: brightness(1.08) drop-shadow(0 13px 22px var(--btn-shadow));
+  filter: brightness(1.06) drop-shadow(0 12px 22px rgba(153, 41, 29, 0.36));
 }
 
 #generate-btn:active {
-  filter: brightness(0.96) drop-shadow(0 8px 12px var(--btn-shadow));
+  filter: brightness(0.95) drop-shadow(0 6px 12px rgba(153, 41, 29, 0.28));
 }
 
 .btn-label {
@@ -377,9 +309,9 @@ button {
   inset: -30% -20%;
   background: linear-gradient(
     108deg,
-    rgba(255, 250, 235, 0) 34%,
-    rgba(255, 244, 210, 0.48) 50%,
-    rgba(255, 250, 235, 0) 66%
+    rgba(255, 252, 240, 0) 34%,
+    rgba(255, 248, 224, 0.48) 50%,
+    rgba(255, 252, 240, 0) 66%
   );
   transform: translateX(-140%);
   pointer-events: none;
@@ -400,7 +332,7 @@ button {
   gap: 0.68rem;
   justify-content: center;
   flex-wrap: wrap;
-  margin-top: 1.7rem;
+  margin-top: 1.6rem;
 }
 
 .actions button {
@@ -414,22 +346,22 @@ button {
   letter-spacing: 0.12em;
   text-indent: 0;
   padding: 0.5rem 1.08rem;
-  color: var(--text);
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: var(--sumi);
+  background: rgba(251, 248, 238, 0.8);
+  border: 1px solid rgba(143, 117, 54, 0.36);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   clip-path: polygon(
     9px 0, 100% 0, 100% calc(100% - 9px),
     calc(100% - 9px) 100%, 0 100%, 0 9px
   );
-  transition: border-color 0.2s, background-color 0.2s, color 0.2s;
+  transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
 }
 
 .action-fill {
   position: absolute;
   inset: 0;
-  background: linear-gradient(120deg, var(--accent-soft), rgba(255, 255, 255, 0.04));
+  background: linear-gradient(120deg, var(--accent-soft), rgba(188, 66, 50, 0.05));
   transform: scaleX(0);
   transform-origin: left center;
   pointer-events: none;
@@ -451,21 +383,22 @@ button {
 }
 
 .actions button:hover {
-  border-color: var(--kin);
-  background: var(--accent-soft);
+  border-color: var(--sumi);
+  background: rgba(251, 248, 238, 0.95);
 }
 
 .actions button[aria-pressed='true'] {
-  background: var(--accent-soft);
-  border-color: var(--kin);
-  color: var(--accent-strong);
+  background: var(--sumi);
+  border-color: var(--sumi);
+  color: var(--paper);
 }
 
 .actions button[aria-pressed='true']:hover {
-  border-color: var(--accent-strong);
+  background: #332c21;
+  border-color: #332c21;
 }
 
-/* ---------- 紋場(透過ステージ) ---------- */
+/* ---------- 紋場 (半透明和紙ベール × 背面属性流体) ---------- */
 
 #result {
   overflow: visible;
@@ -493,7 +426,6 @@ button {
   color: var(--kin);
   pointer-events: none;
   transform-origin: 50% 50%;
-  transition: color 0.35s ease;
 }
 
 #kamon-container {
@@ -502,50 +434,46 @@ button {
   border-radius: 50%;
   overflow: hidden;
   transform-style: preserve-3d;
-  background: var(--stage-tint);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
+  background: radial-gradient(
+    circle at 50% 45%,
+    rgba(251, 248, 238, 0.84) 0%,
+    rgba(251, 248, 238, 0.66) 64%,
+    rgba(251, 248, 238, 0.42) 100%
+  );
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
   box-shadow:
-    0 22px 54px -14px rgba(0, 0, 0, 0.68),
-    0 0 0 1px var(--accent-border),
-    inset 0 0 36px var(--stage-inner-glow);
-  transition: box-shadow 0.35s ease, background 0.35s ease;
+    0 20px 44px -14px rgba(33, 28, 20, 0.22),
+    0 0 0 1px rgba(143, 117, 54, 0.35),
+    inset 0 0 28px rgba(251, 248, 238, 0.45);
+  transition: box-shadow 0.3s ease, background 0.3s ease;
 }
 
-/* 縁の柔らかな反射光 */
-#kamon-container::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  box-shadow: inset 0 0 28px var(--stage-inner-glow);
-  pointer-events: none;
+#kamon-container.is-inverted {
+  background: var(--sumi);
+  box-shadow:
+    0 22px 48px -14px rgba(33, 28, 20, 0.38),
+    0 0 0 1px rgba(143, 117, 54, 0.52),
+    inset 0 0 24px rgba(0, 0, 0, 0.45);
 }
 
 #kamon-container svg {
   display: block;
   width: 100%;
   height: auto;
-  filter: var(--crest-shadow);
+  filter: drop-shadow(0 1px 6px rgba(33, 28, 20, 0.1));
 }
 
-/* 落墨: WebGLで筆書きされる紋レイヤー */
-.ink-canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  pointer-events: none;
-  z-index: 2;
-}
-
-/* 完成の瞬間に一度だけ灯る気配 */
+/* 属性別の控えめな残光 */
 .bloom {
   position: absolute;
   inset: -34%;
   border-radius: 50%;
-  background: radial-gradient(closest-side, var(--bloom-rgba), transparent 70%);
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--elem-accent, var(--shu)) 26%, transparent),
+    transparent 70%
+  );
   opacity: 0;
   pointer-events: none;
 }
@@ -555,56 +483,24 @@ button {
   position: absolute;
   inset: -11px;
   border-radius: 50%;
-  border: 1px solid var(--kin);
+  border: 1.5px solid var(--elem-accent, var(--shu));
   opacity: 0;
   pointer-events: none;
 }
 
 .shockwave-outer {
   inset: -22px;
-  border-color: var(--accent-border);
+  border-color: var(--kin);
 }
 
 /* 打ち込みの瞬間に弾ける集中線 */
 .burst-lines {
   position: absolute;
   inset: -24%;
-  color: var(--kin);
+  color: var(--elem-accent, var(--shu));
   opacity: 0;
   transform-origin: 50% 50%;
   pointer-events: none;
-}
-
-/* 飛墨レイヤー */
-.splash-layer {
-  position: absolute;
-  inset: -35%;
-  pointer-events: none;
-}
-
-/* 属性レイヤー */
-.element-layer {
-  position: absolute;
-  inset: -55%;
-  pointer-events: none;
-}
-
-/* 詠唱: 落墨のあいだ紋場に浮かぶ結びの文言 */
-.incant {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  margin: 0;
-  writing-mode: vertical-rl;
-  text-orientation: upright;
-  font-size: 0.95rem;
-  letter-spacing: 0.34em;
-  color: var(--accent-strong);
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.75);
-  opacity: 0;
-  pointer-events: none;
-  z-index: 3;
 }
 
 /* 箔押し */
@@ -622,17 +518,17 @@ button {
   inset: -30%;
   background: linear-gradient(
     105deg,
-    rgba(255, 253, 242, 0) 38%,
-    rgba(226, 197, 126, 0.5) 46%,
-    rgba(255, 255, 250, 0.95) 50%,
-    rgba(226, 197, 126, 0.5) 54%,
-    rgba(255, 253, 242, 0) 62%
+    rgba(255, 252, 240, 0) 38%,
+    rgba(226, 197, 126, 0.44) 46%,
+    rgba(255, 255, 250, 0.92) 50%,
+    rgba(226, 197, 126, 0.44) 54%,
+    rgba(255, 252, 240, 0) 62%
   );
   opacity: 0;
   transform: translateX(-130%);
 }
 
-/* ---------- 紋帳の記載(縦書きの銘と落款) ---------- */
+/* ---------- 紋帳の記載 (縦書きの銘・落款・属性・読み・由来) ---------- */
 
 .registry {
   position: absolute;
@@ -652,8 +548,7 @@ button {
   font-size: 1.55rem;
   font-weight: 600;
   letter-spacing: 0.3em;
-  color: var(--text);
-  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.5);
+  color: var(--sumi);
   white-space: nowrap;
 }
 
@@ -671,7 +566,7 @@ button {
   position: absolute;
   inset: -6px;
   border-radius: 6px;
-  border: 1.5px solid rgba(201, 59, 43, 0.72);
+  border: 1.5px solid rgba(188, 66, 50, 0.72);
   opacity: 0;
   pointer-events: none;
 }
@@ -684,41 +579,96 @@ button {
   font-size: 1.2rem;
   font-weight: 700;
   line-height: 1;
-  color: #f6efdf;
-  background: radial-gradient(circle at 35% 30%, #d45b46, #bc3d2d 55%, #8f2217);
+  color: var(--paper);
+  background: radial-gradient(circle at 35% 30%, #cf4d3b, #bc4232 58%, #912419);
   border-radius: 4px;
   transform: rotate(-3deg);
   box-shadow:
-    inset 0 0 7px rgba(70, 8, 0, 0.5),
-    0 4px 14px rgba(0, 0, 0, 0.45);
+    inset 0 0 6px rgba(70, 8, 0, 0.36),
+    0 4px 12px rgba(33, 28, 20, 0.2);
 }
 
-/* 納刀の一閃: 銘の上を刃のように走る光条 */
+/* 納刀の一閃: 銘の上を刃のように走る墨条 */
 .mei-cut {
   position: absolute;
   top: -8%;
   left: 50%;
-  width: 3px;
+  width: 2.5px;
   height: 116%;
   transform: translateX(-50%) scaleY(0);
   transform-origin: center top;
-  background: linear-gradient(180deg, transparent, var(--accent-strong), transparent);
-  box-shadow: 0 0 12px var(--kin);
+  background: linear-gradient(180deg, transparent, var(--sumi), transparent);
   opacity: 0;
   pointer-events: none;
+}
+
+.crest-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin: 2.2rem 0 0;
 }
 
 #kamon-owner {
   font-size: 0.88rem;
   color: var(--dim);
-  margin: 2.4rem 0 0;
+  margin: 0;
+}
+
+.element-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.14rem 0.64rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--sumi);
+  background: rgba(251, 248, 238, 0.88);
+  border: 1px solid color-mix(in srgb, var(--elem-accent, var(--shu)) 48%, transparent);
+  clip-path: polygon(
+    6px 0, 100% 0, 100% calc(100% - 6px),
+    calc(100% - 6px) 100%, 0 100%, 0 6px
+  );
+}
+
+.element-badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--elem-accent, var(--shu));
+  flex: none;
+}
+
+#kamon-reading {
+  font-size: 0.8rem;
+  letter-spacing: 0.16em;
+  color: var(--dim);
+  margin: 0.48rem 0 0;
 }
 
 #kamon-meta {
   font-size: 0.78rem;
   letter-spacing: 0.12em;
   color: var(--kin);
-  margin: 0.45rem 0 0;
+  margin: 0.35rem 0 0;
+}
+
+#kamon-story {
+  max-width: 28rem;
+  margin: 0.85rem auto 0;
+  padding: 0.7rem 1rem;
+  font-size: 0.8rem;
+  line-height: 1.75;
+  color: var(--text);
+  background: rgba(251, 248, 238, 0.7);
+  border-left: 2px solid var(--elem-accent, var(--kin));
+  text-align: left;
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
 }
 
 @media (max-width: 600px) {
@@ -742,14 +692,14 @@ button {
     top: 50%;
     left: -6%;
     width: 112%;
-    height: 3px;
+    height: 2.5px;
     transform: translateY(-50%) scaleX(0);
     transform-origin: left center;
-    background: linear-gradient(90deg, transparent, var(--accent-strong), transparent);
+    background: linear-gradient(90deg, transparent, var(--sumi), transparent);
   }
 
-  #kamon-owner {
-    margin-top: 1.6rem;
+  .crest-head-row {
+    margin-top: 1.5rem;
   }
 }
 
@@ -764,341 +714,8 @@ footer {
 footer p {
   font-size: 0.72rem;
   color: var(--dim);
-  opacity: 0.82;
   text-align: left;
   margin: 0;
-}
-
-/* ---------- 流体・演出調律ドロワー ---------- */
-
-.fluid-panel-toggle {
-  position: fixed;
-  top: 1rem;
-  right: 1rem;
-  z-index: 25;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.48rem;
-  padding: 0.5rem 0.85rem;
-  border-radius: 999px;
-  border: 1px solid var(--panel-border);
-  background: var(--panel-bg);
-  color: var(--text);
-  font-size: 0.76rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36);
-  transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
-}
-
-.fluid-panel-toggle:hover {
-  border-color: var(--kin);
-  color: var(--accent-strong);
-}
-
-.toggle-icon {
-  width: 0.95rem;
-  height: 0.95rem;
-  color: var(--kin);
-}
-
-.fluid-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.08rem 0.44rem;
-  border-radius: 999px;
-  border: 1px solid var(--accent-border);
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
-  font-size: 0.64rem;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-}
-
-.fluid-panel {
-  position: fixed;
-  top: 1rem;
-  right: 1rem;
-  width: min(318px, calc(100vw - 2rem));
-  max-height: calc(100vh - 2rem);
-  overflow-y: auto;
-  z-index: 30;
-  padding: 1rem 1.05rem 1.1rem;
-  border-radius: 14px;
-  border: 1px solid var(--panel-border);
-  background: var(--panel-bg);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.58);
-  color: var(--text);
-  text-align: left;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.fluid-panel-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding-bottom: 0.72rem;
-  margin-bottom: 0.85rem;
-  border-bottom: 1px solid var(--panel-border);
-}
-
-.fluid-panel-title-wrap {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.fluid-panel-title {
-  font-size: 0.88rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-}
-
-.fluid-panel-close {
-  width: 1.75rem;
-  height: 1.75rem;
-  display: grid;
-  place-items: center;
-  border-radius: 8px;
-  border: 1px solid var(--panel-border);
-  background: var(--panel-elevated);
-  color: var(--dim);
-  font-size: 1.1rem;
-  line-height: 1;
-  transition: border-color 0.2s, color 0.2s;
-}
-
-.fluid-panel-close:hover {
-  border-color: var(--kin);
-  color: var(--accent-strong);
-}
-
-.fluid-section {
-  margin-bottom: 0.9rem;
-  padding-bottom: 0.85rem;
-  border-bottom: 1px solid var(--panel-border);
-}
-
-.fluid-section:last-of-type {
-  margin-bottom: 0.85rem;
-}
-
-.fluid-label-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-bottom: 0.35rem;
-}
-
-.fluid-label {
-  font-size: 0.76rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--text);
-}
-
-.tech-key {
-  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
-  font-size: 0.65rem;
-  font-weight: 400;
-  color: var(--dim);
-  margin-left: 0.2rem;
-}
-
-.fluid-val {
-  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
-  font-size: 0.74rem;
-  color: var(--accent-strong);
-}
-
-.theme-switcher {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0.45rem;
-}
-
-.theme-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.38rem;
-  padding: 0.48rem 0.35rem;
-  border-radius: 10px;
-  border: 1px solid var(--panel-border);
-  background: var(--panel-elevated);
-  color: var(--dim);
-  font-size: 0.68rem;
-  font-weight: 600;
-  transition: border-color 0.2s, background-color 0.2s, color 0.2s;
-}
-
-.theme-btn:hover {
-  border-color: var(--accent-border);
-  color: var(--text);
-}
-
-.theme-btn.is-active {
-  border-color: var(--kin);
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-}
-
-.theme-swatch {
-  width: 100%;
-  height: 1.1rem;
-  border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-}
-
-.swatch-gold {
-  background: radial-gradient(circle at 60% 40%, #e5b85c 0%, #2a2216 42%, #09080d 100%);
-}
-
-.swatch-crimson {
-  background: radial-gradient(circle at 50% 75%, #ff7b3b 0%, #6b140d 48%, #100709 100%);
-}
-
-.swatch-indigo {
-  background: radial-gradient(circle at 50% 35%, #52c4ff 0%, #10325d 50%, #050f20 100%);
-}
-
-.plume-switch {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.6rem;
-  cursor: pointer;
-}
-
-.plume-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 0.08rem;
-}
-
-.plume-flavor {
-  font-size: 0.68rem;
-  color: var(--kin);
-}
-
-.switch-control {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-}
-
-.switch-control input {
-  position: absolute;
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-
-.switch-track {
-  position: relative;
-  width: 2.5rem;
-  height: 1.38rem;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.14);
-  border: 1px solid var(--panel-border);
-  transition: background-color 0.22s, border-color 0.22s;
-}
-
-.switch-track::after {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 1.04rem;
-  height: 1.04rem;
-  border-radius: 50%;
-  background: var(--text);
-  transition: transform 0.22s ease, background-color 0.22s;
-}
-
-.switch-control input:checked + .switch-track {
-  background: var(--accent-soft);
-  border-color: var(--kin);
-}
-
-.switch-control input:checked + .switch-track::after {
-  transform: translateX(1.1rem);
-  background: var(--accent-strong);
-}
-
-.fluid-slider {
-  margin-bottom: 0.72rem;
-}
-
-.fluid-slider:last-child {
-  margin-bottom: 0;
-}
-
-.fluid-slider input[type='range'] {
-  width: 100%;
-  height: 4px;
-  margin: 0.15rem 0 0;
-  accent-color: var(--kin);
-  cursor: pointer;
-}
-
-.slider-hints {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.62rem;
-  color: var(--dim);
-  opacity: 0.78;
-  margin-top: 0.15rem;
-}
-
-.fluid-quick-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.5rem;
-}
-
-.fluid-action-btn {
-  padding: 0.5rem 0.6rem;
-  border-radius: 9px;
-  border: 1px solid var(--panel-border);
-  background: var(--panel-elevated);
-  color: var(--text);
-  font-size: 0.74rem;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  transition: border-color 0.2s, background-color 0.2s, color 0.2s;
-}
-
-.fluid-action-btn:hover {
-  border-color: var(--kin);
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-}
-
-@media (max-width: 720px) {
-  .fluid-panel-toggle {
-    top: 0.75rem;
-    right: 0.75rem;
-    padding: 0.42rem 0.7rem;
-    font-size: 0.72rem;
-  }
-
-  .fluid-panel {
-    top: auto;
-    left: 0.75rem;
-    right: 0.75rem;
-    bottom: max(0.75rem, env(safe-area-inset-bottom, 0.75rem));
-    width: auto;
-    max-height: 68vh;
-  }
 }
 
 /* ---------- トースト通知 ---------- */
@@ -1115,8 +732,8 @@ footer p {
   padding: 0.58rem 1.25rem;
   font-size: 0.8rem;
   letter-spacing: 0.14em;
-  color: var(--text);
-  background: var(--panel-bg);
+  color: var(--sumi);
+  background: rgba(251, 248, 238, 0.95);
   border: 1px solid var(--accent-border);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -1124,7 +741,7 @@ footer p {
     9px 0, 100% 0, 100% calc(100% - 9px),
     calc(100% - 9px) 100%, 0 100%, 0 9px
   );
-  filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.45));
+  filter: drop-shadow(0 10px 20px rgba(33, 28, 20, 0.18));
   opacity: 0;
   pointer-events: none;
   white-space: nowrap;
@@ -1135,7 +752,7 @@ footer p {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--kin);
+  background: var(--shu);
   flex: none;
 }
 
@@ -1147,13 +764,13 @@ footer p {
   }
 }
 
-/* ---------- デバッグギャラリー(?debug=gallery) ---------- */
+/* ---------- デバッグギャラリー (?debug=gallery) ---------- */
 
 #gallery {
   position: relative;
   z-index: 2;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 1.4rem;
   max-width: 64rem;
   margin: 2rem auto;
@@ -1169,11 +786,20 @@ footer p {
   width: 100%;
   height: auto;
   border-radius: 50%;
-  box-shadow: 0 8px 22px -8px rgba(0, 0, 0, 0.5);
+  background: var(--paper);
+  box-shadow: 0 8px 22px -8px rgba(33, 28, 20, 0.18);
 }
 
 #gallery figcaption {
-  font-size: 0.7rem;
+  font-size: 0.72rem;
+  color: var(--sumi);
+  margin-top: 0.45rem;
+  line-height: 1.45;
+}
+
+#gallery .gallery-elem {
+  display: inline-block;
+  margin-top: 0.18rem;
+  font-size: 0.66rem;
   color: var(--dim);
-  margin-top: 0.4rem;
 }

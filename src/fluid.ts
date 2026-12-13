@@ -1,106 +1,14 @@
+import type { ElementSpec, Rgb01 } from './elements';
+import type { SamplePoint } from './kamon-engine';
+
 /**
- * リアルタイム 2D 流体シミュレーション (WebGL2 Ping-Pong FBO + Canvas2D フォールバック)
+ * 和紙上の透過顔料ベース・リアルタイム 2D 流体シミュレーション
+ * (WebGL2 Ping-Pong FBO + Canvas2D フォールバック)
  *
- * Navier-Stokes 方程式の離散解法:
+ * Navier-Stokes 解法:
  *   Splat → Curl → Vorticity Confinement → Divergence → Pressure (Jacobi 18回) → Gradient Subtract → Advection
- * さらに 1/4・1/8 解像度の分離ガウシアンブルーム、周辺減光(ビネット)、ディザリングを合成する。
- * EXT_color_buffer_float / EXT_color_buffer_half_float 非対応環境では同一 API の Canvas2D ソルバへ自動切替する。
+ * さらに 1/4・1/8 解像度の分離ガウシアンブルーム・微細ビネットを透明アルファ合成する。
  */
-
-export type FluidThemeId = 'gold' | 'crimson' | 'indigo';
-export type Rgb01 = [number, number, number];
-
-export interface FluidTheme {
-  id: FluidThemeId;
-  nameJa: string;
-  plumeLabel: string;
-  bgTopRgb: Rgb01;
-  bgBotRgb: Rgb01;
-  crestInk: string;
-  crestCutout: string;
-  exportBg: string;
-  inkRgb: Rgb01;
-  inkThinRgb: Rgb01;
-  splashColor: string;
-  burstColors: [string, string];
-  glowRgb01: Rgb01;
-  plumeRgb01: Rgb01;
-  plumeRgb01Alt: Rgb01;
-  defaultDissipation: number;
-  defaultCurl: number;
-  defaultBloom: number;
-  caustics: boolean;
-  heatGlow: boolean;
-}
-
-export const FLUID_THEMES: Record<FluidThemeId, FluidTheme> = {
-  gold: {
-    id: 'gold',
-    nameJa: '漆黒×金箔',
-    plumeLabel: '金煙・燻り',
-    bgTopRgb: [0.045, 0.04, 0.06],
-    bgBotRgb: [0.014, 0.012, 0.02],
-    crestInk: '#f3cf7a',
-    crestCutout: '#0c0b12',
-    exportBg: '#0a090e',
-    inkRgb: [0.95, 0.81, 0.48],
-    inkThinRgb: [0.72, 0.54, 0.22],
-    splashColor: '#e5b85c',
-    burstColors: ['#f3cf7a', '#b8862d'],
-    glowRgb01: [0.95, 0.76, 0.3],
-    plumeRgb01: [0.92, 0.68, 0.22],
-    plumeRgb01Alt: [0.68, 0.34, 0.14],
-    defaultDissipation: 0.65,
-    defaultCurl: 30,
-    defaultBloom: 0.82,
-    caustics: false,
-    heatGlow: false,
-  },
-  crimson: {
-    id: 'crimson',
-    nameJa: '紅蓮の炎',
-    plumeLabel: '紅蓮の炎',
-    bgTopRgb: [0.045, 0.018, 0.022],
-    bgBotRgb: [0.11, 0.025, 0.014],
-    crestInk: '#ffebd2',
-    crestCutout: '#14080a',
-    exportBg: '#100709',
-    inkRgb: [1.0, 0.88, 0.72],
-    inkThinRgb: [0.96, 0.38, 0.14],
-    splashColor: '#ff6b3d',
-    burstColors: ['#ff8a4c', '#ff3e1d'],
-    glowRgb01: [1.0, 0.42, 0.14],
-    plumeRgb01: [1.0, 0.36, 0.08],
-    plumeRgb01Alt: [1.0, 0.74, 0.22],
-    defaultDissipation: 0.88,
-    defaultCurl: 36,
-    defaultBloom: 0.96,
-    caustics: false,
-    heatGlow: true,
-  },
-  indigo: {
-    id: 'indigo',
-    nameJa: '深藍の霧',
-    plumeLabel: '深藍の霧',
-    bgTopRgb: [0.032, 0.095, 0.195],
-    bgBotRgb: [0.008, 0.025, 0.068],
-    crestInk: '#e6f4ff',
-    crestCutout: '#071326',
-    exportBg: '#061124',
-    inkRgb: [0.9, 0.96, 1.0],
-    inkThinRgb: [0.32, 0.72, 0.98],
-    splashColor: '#52c4ff',
-    burstColors: ['#7fd4ff', '#3ca0e8'],
-    glowRgb01: [0.24, 0.72, 0.98],
-    plumeRgb01: [0.18, 0.62, 0.96],
-    plumeRgb01Alt: [0.65, 0.92, 1.0],
-    defaultDissipation: 0.6,
-    defaultCurl: 26,
-    defaultBloom: 0.76,
-    caustics: true,
-    heatGlow: false,
-  },
-};
 
 export interface FluidSettings {
   dyeDissipation: number;
@@ -110,20 +18,10 @@ export interface FluidSettings {
 }
 
 export interface FluidRenderOptions {
-  themeId?: FluidThemeId;
-  bgTopRgb?: Rgb01;
-  bgBotRgb?: Rgb01;
+  highlightRgb?: Rgb01;
   bloomIntensity?: number;
+  opacityGain?: number;
   bloom?: boolean;
-  caustics?: boolean;
-  heatGlow?: boolean;
-}
-
-export interface ContourPoint {
-  nx: number;
-  ny: number;
-  outX: number;
-  outY: number;
 }
 
 const MAX_SIM_VEL_TEXELS = 800.0;
@@ -137,12 +35,12 @@ function clamp(v: number, min: number, max: number): number {
   return v < min ? min : v > max ? max : v;
 }
 
-function rgb01ToCss(rgb: Rgb01, alpha?: number): string {
-  const r = Math.round(clamp(rgb[0], 0, 1) * 255);
-  const g = Math.round(clamp(rgb[1], 0, 1) * 255);
-  const b = Math.round(clamp(rgb[2], 0, 1) * 255);
-  if (alpha === undefined) return `rgb(${r},${g},${b})`;
-  return `rgba(${r},${g},${b},${clamp(alpha, 0, 1).toFixed(3)})`;
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+function rand(min: number, max: number): number {
+  return min + Math.random() * (max - min);
 }
 
 /* ---------------- GLSL ES 3.00 シェーダ群 ---------------- */
@@ -380,20 +278,17 @@ void main() {
   fragColor = vec4(max(sum, vec3(0.0)), 1.0);
 }`;
 
+// 和紙の明るい地色に対して透明顔料のモワモワ(色料 + 1/4・1/8ブルーム + 周辺ビネット減衰)を描く
 const FS_DISPLAY = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 in vec2 vUv;
 uniform sampler2D uDyeTex;
-uniform sampler2D uVelocityTex;
 uniform sampler2D uBloomQuarter;
 uniform sampler2D uBloomEighth;
-uniform vec3 uBgTopRgb;
-uniform vec3 uBgBotRgb;
+uniform vec3 uHighlightRgb;
 uniform float uBloomIntensity;
-uniform float uCaustics;
-uniform float uHeatGlow;
-uniform float uTime;
+uniform float uOpacityGain;
 uniform float uAspect;
 out vec4 fragColor;
 
@@ -428,59 +323,33 @@ float fbm(vec2 p) {
 
 void main() {
   vec2 aspectUv = vec2(vUv.x * uAspect, vUv.y);
-  vec2 vel = texture(uVelocityTex, vUv).xy;
   vec3 dye = max(texture(uDyeTex, vUv).rgb, vec3(0.0));
   vec3 b4 = max(texture(uBloomQuarter, vUv).rgb, vec3(0.0));
   vec3 b8 = max(texture(uBloomEighth, vUv).rgb, vec3(0.0));
 
-  vec2 centered = (vUv - vec2(0.5, 0.52)) * vec2(max(uAspect, 1.0), max(1.0 / max(uAspect, 0.1), 1.0));
+  vec3 bloom = (b4 * 0.56 + b8 * 0.46) * max(uBloomIntensity, 0.0);
+  vec3 totalDye = dye + bloom;
+  float conc = max(totalDye.r, max(totalDye.g, totalDye.b));
+  if (conc < 0.0005) {
+    fragColor = vec4(0.0);
+    return;
+  }
+
+  vec3 hue = totalDye / max(conc, 0.0001);
+  float coreMix = smoothstep(0.45, 1.85, conc) * 0.42;
+  vec3 col = mix(hue, uHighlightRgb, coreMix);
+
+  float fiber = 0.90 + 0.10 * fbm(aspectUv * 18.0);
+  col = clamp(col * (0.94 + 0.06 * fiber), 0.0, 1.0);
+
+  vec2 centered = (vUv - vec2(0.5, 0.5)) * vec2(max(uAspect, 1.0), max(1.0 / max(uAspect, 0.1), 1.0));
   float radialDist = length(centered);
 
-  vec3 bg = mix(uBgBotRgb, uBgTopRgb, smoothstep(0.0, 1.0, vUv.y));
-  float stageGlow = exp(-dot(centered, centered) * 2.4);
-  bg += mix(uBgBotRgb, uBgTopRgb, 0.65) * stageGlow * 0.45;
+  float alpha = (1.0 - exp(-conc * uOpacityGain)) * 0.78;
+  alpha *= 1.0 - 0.35 * smoothstep(0.55, 1.15, radialDist);
+  alpha = clamp(alpha, 0.0, 0.92);
 
-  // 深藍の霧: 水面光条(コースティクス)
-  if (uCaustics > 0.5) {
-    vec2 refracted = aspectUv + vel * 0.00022;
-    float ray1 = sin(refracted.x * 7.5 + refracted.y * 2.8 - uTime * 0.65 + fbm(refracted * 2.6 + uTime * 0.18) * 3.0);
-    float ray2 = sin(refracted.x * 12.0 + refracted.y * 4.2 - uTime * 0.92 + fbm(refracted * 3.8 - uTime * 0.14) * 2.6);
-    float shafts = pow(clamp(ray1 * 0.5 + 0.5, 0.0, 1.0), 4.0) * 0.65 +
-                   pow(clamp(ray2 * 0.5 + 0.5, 0.0, 1.0), 6.0) * 0.45;
-    float depthFade = smoothstep(0.04, 0.95, vUv.y) * (0.45 + 0.55 * exp(-pow(vUv.x - 0.5, 2.0) * 2.6));
-    float causticFine = pow(clamp(1.0 - abs(noise2(refracted * 9.5 + vec2(uTime * 0.28, -uTime * 0.22)) * 2.0 - 1.0), 0.0, 1.0), 3.0);
-    vec3 causticCol = vec3(0.16, 0.56, 0.92) * shafts * depthFade * 0.24 +
-                      vec3(0.32, 0.78, 1.00) * causticFine * depthFade * 0.10;
-    bg += causticCol;
-  }
-
-  // 紅蓮の炎: 下部からの熱揺らぎ・残り火グロウ
-  if (uHeatGlow > 0.5) {
-    vec2 heatUv = aspectUv + vel * 0.00018;
-    float shimmer = fbm(vec2(heatUv.x * 4.2, heatUv.y * 3.0 - uTime * 0.45));
-    float rising = pow(clamp(1.0 - vUv.y, 0.0, 1.0), 2.15);
-    float pulse = 0.85 + 0.15 * sin(uTime * 1.45 + shimmer * 3.2);
-    float xFocus = 0.55 + 0.45 * exp(-pow(vUv.x - 0.5, 2.0) * 3.2);
-    vec3 ember = mix(vec3(0.75, 0.12, 0.03), vec3(1.0, 0.46, 0.08), shimmer * rising);
-    bg += ember * rising * (0.38 + 0.48 * shimmer) * pulse * xFocus;
-  }
-
-  // 色料 + 1/4・1/8 マルチパスブルーム合成
-  vec3 bloom = (b4 * 0.64 + b8 * 0.50) * max(uBloomIntensity, 0.0);
-  vec3 coreDye = dye / (1.0 + 0.22 * max(dye - 0.4, 0.0));
-  vec3 color = bg + coreDye * 1.08 + bloom;
-
-  // フィルミックなハイライト抑え
-  color = color / (1.0 + 0.24 * max(color - 0.75, 0.0));
-
-  // 微細な周辺減光(ビネット)
-  float vignette = 1.0 - 0.34 * pow(clamp(radialDist * 0.92, 0.0, 1.2), 2.0);
-  color *= clamp(vignette, 0.45, 1.0);
-
-  // 暗部階調のバンディング抑制ディザ
-  float dither = (hash21(gl_FragCoord.xy + fract(uTime) * 100.0) - 0.5) / 255.0;
-  color = clamp(color + dither, 0.0, 1.0);
-  fragColor = vec4(color, 1.0);
+  fragColor = vec4(col * alpha, alpha);
 }`;
 
 /* ---------------- WebGL2 ヘルパー・フォーマット検証 ---------------- */
@@ -648,7 +517,7 @@ function probeWebGL2FloatSupport(): boolean {
     tempCanvas.width = 16;
     tempCanvas.height = 16;
     gl = tempCanvas.getContext('webgl2', {
-      alpha: false,
+      alpha: true,
       antialias: false,
       depth: false,
       stencil: false,
@@ -667,7 +536,7 @@ function probeWebGL2FloatSupport(): boolean {
       try {
         gl.getExtension('WEBGL_lose_context')?.loseContext();
       } catch {
-        // 解放時の例外は無視する
+        // 解放時エラーは無視
       }
     }
     if (tempCanvas) {
@@ -680,11 +549,9 @@ function probeWebGL2FloatSupport(): boolean {
 /* ---------------- 内蔵 Canvas2D フォールバックエンジン ---------------- */
 
 interface ResolvedRenderConfig {
-  bgTopRgb: Rgb01;
-  bgBotRgb: Rgb01;
+  highlightRgb: Rgb01;
   bloomIntensity: number;
-  caustics: boolean;
-  heatGlow: boolean;
+  opacityGain: number;
 }
 
 class Canvas2DFluidBackend {
@@ -720,7 +587,7 @@ class Canvas2DFluidBackend {
 
   init(width: number, height: number): boolean {
     if (typeof this.canvas.getContext !== 'function') return false;
-    this.ctx = this.canvas.getContext('2d', { alpha: false }) ?? this.canvas.getContext('2d');
+    this.ctx = this.canvas.getContext('2d', { alpha: true }) ?? this.canvas.getContext('2d');
     if (!this.ctx) return false;
     this.resize(width, height);
     return true;
@@ -875,7 +742,6 @@ class Canvas2DFluidBackend {
     const w = this.gridW;
     const h = this.gridH;
 
-    // 1. Curl & Vorticity Confinement
     for (let y = 0; y < h; y++) {
       const yU = y > 0 ? y - 1 : 0;
       const yD = y < h - 1 ? y + 1 : h - 1;
@@ -905,7 +771,6 @@ class Canvas2DFluidBackend {
       }
     }
 
-    // 2. Divergence & Pressure Jacobi (10回) & Gradient Subtract
     for (let y = 0; y < h; y++) {
       const yU = y > 0 ? y - 1 : 0;
       const yD = y < h - 1 ? y + 1 : h - 1;
@@ -954,7 +819,6 @@ class Canvas2DFluidBackend {
       }
     }
 
-    // 3. Advection & Dissipation
     const velDecay = Math.exp(-(0.38 + settings.viscosity * 2.2) * dt);
     const dyeDecay = Math.exp(-Math.max(0, settings.dyeDissipation) * dt);
 
@@ -988,101 +852,54 @@ class Canvas2DFluidBackend {
     this.dyeB0 = tmp;
   }
 
-  render(timeSec: number, cfg: ResolvedRenderConfig): void {
+  render(_timeSec: number, cfg: ResolvedRenderConfig): void {
     const ctx = this.ctx;
     if (!ctx) return;
     const cw = this.canvas.width || this.width;
     const ch = this.canvas.height || this.height;
 
-    if (typeof ctx.createLinearGradient === 'function') {
-      const grad = ctx.createLinearGradient(0, 0, 0, ch);
-      grad.addColorStop(0, rgb01ToCss(cfg.bgTopRgb));
-      grad.addColorStop(1, rgb01ToCss(cfg.bgBotRgb));
-      ctx.fillStyle = grad;
-    } else {
-      ctx.fillStyle = rgb01ToCss(cfg.bgTopRgb);
-    }
-    ctx.fillRect(0, 0, cw, ch);
-
-    if (cfg.caustics && typeof ctx.createLinearGradient === 'function') {
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < 5; i++) {
-        const x0 = cw * (0.15 + i * 0.18 + 0.05 * Math.sin(timeSec * 0.5 + i * 1.4));
-        const g = ctx.createLinearGradient(x0, 0, x0 + cw * 0.14, ch * 0.9);
-        g.addColorStop(0, 'rgba(72,185,255,0.10)');
-        g.addColorStop(1, 'rgba(20,80,160,0.0)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.moveTo(x0 - cw * 0.05, 0);
-        ctx.lineTo(x0 + cw * 0.06, 0);
-        ctx.lineTo(x0 + cw * 0.22, ch);
-        ctx.lineTo(x0 + cw * 0.02, ch);
-        ctx.closePath();
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-
-    if (cfg.heatGlow && typeof ctx.createRadialGradient === 'function') {
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      const pulse = 0.26 + 0.06 * Math.sin(timeSec * 1.5);
-      const rg = ctx.createRadialGradient(
-        cw * 0.5,
-        ch * 1.05,
-        ch * 0.05,
-        cw * 0.5,
-        ch * 0.95,
-        Math.max(cw, ch) * 0.65,
-      );
-      rg.addColorStop(0, `rgba(255,95,25,${pulse.toFixed(3)})`);
-      rg.addColorStop(0.5, 'rgba(180,30,12,0.12)');
-      rg.addColorStop(1, 'rgba(80,10,5,0)');
-      ctx.fillStyle = rg;
-      ctx.fillRect(0, 0, cw, ch);
-      ctx.restore();
+    if (typeof ctx.clearRect === 'function') {
+      ctx.clearRect(0, 0, cw, ch);
     }
 
     if (this.offImg && this.offCtx && this.offCanvas) {
       const data = this.offImg.data;
       const len = this.gridW * this.gridH;
+      const hi = cfg.highlightRgb;
       for (let i = 0; i < len; i++) {
+        const r = this.dyeR[i];
+        const g = this.dyeG[i];
+        const b = this.dyeB[i];
+        const conc = Math.max(r, g, b);
         const p = i * 4;
-        data[p] = Math.round(clamp(this.dyeR[i], 0, 1.4) * 195);
-        data[p + 1] = Math.round(clamp(this.dyeG[i], 0, 1.4) * 195);
-        data[p + 2] = Math.round(clamp(this.dyeB[i], 0, 1.4) * 195);
-        data[p + 3] = 255;
+        if (conc < 0.002) {
+          data[p] = 0;
+          data[p + 1] = 0;
+          data[p + 2] = 0;
+          data[p + 3] = 0;
+          continue;
+        }
+        const coreMix = clamp((conc - 0.45) / 1.4, 0, 1) * 0.42;
+        const cr = lerp(r / conc, hi[0], coreMix);
+        const cg = lerp(g / conc, hi[1], coreMix);
+        const cb = lerp(b / conc, hi[2], coreMix);
+        const alpha = clamp((1.0 - Math.exp(-conc * cfg.opacityGain)) * 0.78, 0, 0.9);
+        data[p] = Math.round(clamp(cr, 0, 1) * 255);
+        data[p + 1] = Math.round(clamp(cg, 0, 1) * 255);
+        data[p + 2] = Math.round(clamp(cb, 0, 1) * 255);
+        data[p + 3] = Math.round(alpha * 255);
       }
       this.offCtx.putImageData(this.offImg, 0, 0);
 
       ctx.save();
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = 'source-over';
       ctx.drawImage(this.offCanvas, 0, 0, cw, ch);
       if (cfg.bloomIntensity > 0.05) {
-        ctx.globalAlpha = clamp(cfg.bloomIntensity * 0.48, 0, 0.78);
-        ctx.drawImage(this.offCanvas, -cw * 0.014, -ch * 0.014, cw * 1.028, ch * 1.028);
+        ctx.globalAlpha = clamp(cfg.bloomIntensity * 0.42, 0, 0.65);
+        ctx.drawImage(this.offCanvas, -cw * 0.015, -ch * 0.015, cw * 1.03, ch * 1.03);
       }
-      ctx.restore();
-    }
-
-    // 周辺減光(ビネット)
-    if (typeof ctx.createRadialGradient === 'function') {
-      ctx.save();
-      const vig = ctx.createRadialGradient(
-        cw * 0.5,
-        ch * 0.48,
-        Math.min(cw, ch) * 0.28,
-        cw * 0.5,
-        ch * 0.5,
-        Math.max(cw, ch) * 0.75,
-      );
-      vig.addColorStop(0, 'rgba(0,0,0,0)');
-      vig.addColorStop(1, 'rgba(0,0,0,0.42)');
-      ctx.fillStyle = vig;
-      ctx.fillRect(0, 0, cw, ch);
       ctx.restore();
     }
   }
@@ -1131,10 +948,10 @@ export class FluidSimulation {
   private simHeight = 192;
 
   private settings: FluidSettings = {
-    dyeDissipation: FLUID_THEMES.gold.defaultDissipation,
-    curl: FLUID_THEMES.gold.defaultCurl,
-    bloomIntensity: FLUID_THEMES.gold.defaultBloom,
-    viscosity: 0.15,
+    dyeDissipation: 0.6,
+    curl: 30,
+    bloomIntensity: 0.65,
+    viscosity: 0.16,
   };
 
   private formats: FloatFormatSet | null = null;
@@ -1183,7 +1000,8 @@ export class FluidSimulation {
     if (!this.canvas) return false;
     try {
       const gl = this.canvas.getContext('webgl2', {
-        alpha: false,
+        alpha: true,
+        premultipliedAlpha: true,
         antialias: false,
         depth: false,
         stencil: false,
@@ -1565,8 +1383,7 @@ export class FluidSimulation {
   resize(width: number, height: number): void {
     const w = Math.max(1, Number(width) || 1);
     const h = Math.max(1, Number(height) || 1);
-    const dpr =
-      typeof window !== 'undefined' ? clamp(window.devicePixelRatio || 1, 1, 1.5) : 1;
+    const dpr = typeof window !== 'undefined' ? clamp(window.devicePixelRatio || 1, 1, 1.5) : 1;
 
     if (this.canvas) {
       const targetW = Math.round(w * dpr);
@@ -1707,7 +1524,7 @@ export class FluidSimulation {
     gl.uniform1i(p.divergence.uniforms.uVelocity, f.velocity.read.attach(0));
     this.blit(f.divergence);
 
-    // 4. Pressure Jacobi 反復
+    // 4. Pressure Jacobi (18反復)
     gl.useProgram(p.clear.program);
     gl.uniform1i(p.clear.uniforms.uTexture, f.pressure.read.attach(0));
     gl.uniform1f(p.clear.uniforms.uValue, 0.8);
@@ -1731,7 +1548,7 @@ export class FluidSimulation {
     this.blit(f.velocity.write);
     f.velocity.swap();
 
-    // 6. Advection (Velocity → Dye)
+    // 6. Advection
     const velDissipation = 0.35 + this.settings.viscosity * 2.2;
     const viscAlpha = clamp(this.settings.viscosity * safeDt * 7.5, 0.0, 0.2);
 
@@ -1751,7 +1568,7 @@ export class FluidSimulation {
     gl.uniform1i(p.advection.uniforms.uVelocity, f.velocity.read.attach(0));
     gl.uniform1i(p.advection.uniforms.uSource, f.dye.read.attach(1));
     gl.uniform1f(p.advection.uniforms.uDissipation, this.settings.dyeDissipation);
-    gl.uniform1f(p.advection.uniforms.uDiffusionAlpha, 0.0);
+    gl.uniform1f(p.advection.uniforms.uDiffusionAlpha, 0.01);
     gl.uniform1f(p.advection.uniforms.uIsVelocity, 0.0);
     this.blit(f.dye.write);
     f.dye.swap();
@@ -1759,29 +1576,28 @@ export class FluidSimulation {
 
   private resolveRenderConfig(options?: FluidRenderOptions): ResolvedRenderConfig {
     const opts = options ?? {};
-    const theme = opts.themeId ? FLUID_THEMES[opts.themeId] : FLUID_THEMES.gold;
     const bloomEnabled = opts.bloom !== false;
     const rawBloom =
       opts.bloomIntensity !== undefined && Number.isFinite(opts.bloomIntensity)
         ? opts.bloomIntensity
         : this.settings.bloomIntensity;
-
     return {
-      bgTopRgb: opts.bgTopRgb ?? theme.bgTopRgb,
-      bgBotRgb: opts.bgBotRgb ?? theme.bgBotRgb,
+      highlightRgb: opts.highlightRgb ?? [1.0, 0.85, 0.45],
       bloomIntensity: bloomEnabled ? clamp(rawBloom, 0, 3.0) : 0.0,
-      caustics: opts.caustics !== undefined ? opts.caustics : theme.caustics,
-      heatGlow: opts.heatGlow !== undefined ? opts.heatGlow : theme.heatGlow,
+      opacityGain:
+        opts.opacityGain !== undefined && Number.isFinite(opts.opacityGain)
+          ? clamp(opts.opacityGain, 0.2, 3.0)
+          : 1.15,
     };
   }
 
   render(timeSec: number, options?: FluidRenderOptions): void {
+    void timeSec;
     if (!this.initialized || this.contextLost) return;
-    const safeTime = Number.isFinite(timeSec) ? timeSec : 0;
     const cfg = this.resolveRenderConfig(options);
 
     if (this.backend === 'Canvas2D' && this.c2d) {
-      this.c2d.render(safeTime, cfg);
+      this.c2d.render(0, cfg);
       return;
     }
 
@@ -1793,14 +1609,12 @@ export class FluidSimulation {
     gl.disable(gl.BLEND);
 
     if (cfg.bloomIntensity > 0.001) {
-      // 1. Prefilter → 1/4 解像度
       gl.useProgram(p.bloomPrefilter.program);
       gl.uniform1i(p.bloomPrefilter.uniforms.uTexture, f.dye.read.attach(0));
-      gl.uniform1f(p.bloomPrefilter.uniforms.uThreshold, 0.22);
-      gl.uniform1f(p.bloomPrefilter.uniforms.uKnee, 0.35);
+      gl.uniform1f(p.bloomPrefilter.uniforms.uThreshold, 0.12);
+      gl.uniform1f(p.bloomPrefilter.uniforms.uKnee, 0.28);
       this.blit(f.bloomQuarter);
 
-      // 2. 1/4 解像度 水平・垂直ぼかし
       gl.useProgram(p.blur.program);
       gl.uniform1i(p.blur.uniforms.uTexture, f.bloomQuarter.attach(0));
       gl.uniform2f(p.blur.uniforms.uDirection, f.bloomQuarter.texelSizeX, 0.0);
@@ -1810,12 +1624,10 @@ export class FluidSimulation {
       gl.uniform2f(p.blur.uniforms.uDirection, 0.0, f.bloomQuarter.texelSizeY);
       this.blit(f.bloomQuarter);
 
-      // 3. 1/4 → 1/8 ダウンサンプル
       gl.useProgram(p.copy.program);
       gl.uniform1i(p.copy.uniforms.uTexture, f.bloomQuarter.attach(0));
       this.blit(f.bloomEighth);
 
-      // 4. 1/8 解像度 水平・垂直ぼかし
       gl.useProgram(p.blur.program);
       gl.uniform1i(p.blur.uniforms.uTexture, f.bloomEighth.attach(0));
       gl.uniform2f(p.blur.uniforms.uDirection, f.bloomEighth.texelSizeX, 0.0);
@@ -1826,19 +1638,19 @@ export class FluidSimulation {
       this.blit(f.bloomEighth);
     }
 
-    // 5. 最終合成(背景・色素・マルチパスブルーム・ビネット・ディザ)
     const aspect = this.width / Math.max(1, this.height);
     gl.useProgram(p.display.program);
     gl.uniform1i(p.display.uniforms.uDyeTex, f.dye.read.attach(0));
-    gl.uniform1i(p.display.uniforms.uVelocityTex, f.velocity.read.attach(1));
-    gl.uniform1i(p.display.uniforms.uBloomQuarter, f.bloomQuarter.attach(2));
-    gl.uniform1i(p.display.uniforms.uBloomEighth, f.bloomEighth.attach(3));
-    gl.uniform3f(p.display.uniforms.uBgTopRgb, cfg.bgTopRgb[0], cfg.bgTopRgb[1], cfg.bgTopRgb[2]);
-    gl.uniform3f(p.display.uniforms.uBgBotRgb, cfg.bgBotRgb[0], cfg.bgBotRgb[1], cfg.bgBotRgb[2]);
+    gl.uniform1i(p.display.uniforms.uBloomQuarter, f.bloomQuarter.attach(1));
+    gl.uniform1i(p.display.uniforms.uBloomEighth, f.bloomEighth.attach(2));
+    gl.uniform3f(
+      p.display.uniforms.uHighlightRgb,
+      cfg.highlightRgb[0],
+      cfg.highlightRgb[1],
+      cfg.highlightRgb[2],
+    );
     gl.uniform1f(p.display.uniforms.uBloomIntensity, cfg.bloomIntensity);
-    gl.uniform1f(p.display.uniforms.uCaustics, cfg.caustics ? 1.0 : 0.0);
-    gl.uniform1f(p.display.uniforms.uHeatGlow, cfg.heatGlow ? 1.0 : 0.0);
-    gl.uniform1f(p.display.uniforms.uTime, safeTime);
+    gl.uniform1f(p.display.uniforms.uOpacityGain, cfg.opacityGain);
     gl.uniform1f(p.display.uniforms.uAspect, aspect);
     this.blit(null);
   }
@@ -1871,7 +1683,7 @@ export class FluidSimulation {
     if (this.backend !== 'WebGL2 GPU' || !this.gl || !this.fbos || this.contextLost) return;
     const gl = this.gl;
     gl.disable(gl.BLEND);
-    gl.clearColor(0, 0, 0, 1);
+    gl.clearColor(0, 0, 0, 0);
     const targets: FBO[] = [
       this.fbos.velocity.read,
       this.fbos.velocity.write,
@@ -1892,6 +1704,8 @@ export class FluidSimulation {
       gl.clear(gl.COLOR_BUFFER_BIT);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, gl.drawingBufferWidth || this.canvas!.width, gl.drawingBufferHeight || this.canvas!.height);
+    gl.clear(gl.COLOR_BUFFER_BIT);
   }
 
   getBackendName(): 'WebGL2 GPU' | 'Canvas2D' {
@@ -1913,190 +1727,180 @@ export class FluidSimulation {
   }
 }
 
-/* ---------------- 家紋輪郭連動・下部常時プルーム ---------------- */
+/* ---------------- 属性別・紋の背面オーラ(モワモワ)連動 ---------------- */
 
-function rand(min: number, max: number): number {
-  return min + Math.random() * (max - min);
+interface MappedContourPoint {
+  nx: number;
+  ny: number;
+  outX: number;
+  outY: number;
 }
 
-/** 家紋 SVG の輪郭パス上から複数点をランダム抽出し、画面正規化座標と外向きベクトルを返す */
-export function sampleKamonContour(
-  svg: SVGSVGElement | null,
-  fallbackEl: HTMLElement,
-  count = 22,
-): ContourPoint[] {
-  const viewW = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 1);
-  const viewH = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 1);
-  const rect = fallbackEl.getBoundingClientRect();
+function mapSamplePoint(pt: SamplePoint, frameEl: HTMLElement): MappedContourPoint {
+  const winW = typeof window !== 'undefined' ? window.innerWidth : 0;
+  const winH = typeof window !== 'undefined' ? window.innerHeight : 0;
+  const docEl = typeof document !== 'undefined' ? document.documentElement : null;
+  const viewW = Math.max(1, winW || docEl?.clientWidth || 800);
+  const viewH = Math.max(1, winH || docEl?.clientHeight || 600);
+  const rect = frameEl.getBoundingClientRect();
   const cx = rect.width > 4 ? rect.left + rect.width * 0.5 : viewW * 0.5;
   const cy = rect.height > 4 ? rect.top + rect.height * 0.5 : viewH * 0.5;
+  const scalePx = (Math.min(rect.width, rect.height) || 260) / 240;
 
-  const points: ContourPoint[] = [];
+  const px = cx + pt.x * scalePx;
+  const py = cy + pt.y * scalePx;
+  return {
+    nx: clamp(px / viewW, 0.02, 0.98),
+    ny: clamp(py / viewH, 0.02, 0.98),
+    outX: pt.nx,
+    outY: pt.ny,
+  };
+}
 
-  if (svg) {
-    const geometries = Array.from(svg.querySelectorAll('path, circle')).filter(
-      (el): el is SVGGeometryElement => typeof (el as SVGGeometryElement).getTotalLength === 'function',
-    );
-    const totalCount = geometries.length;
-    if (totalCount > 0) {
-      const lengths = geometries.map((el) => {
-        try {
-          return Math.max(0, el.getTotalLength());
-        } catch {
-          return 0;
-        }
-      });
-      const validIndices = lengths
-        .map((len, idx) => (len > 1 ? idx : -1))
-        .filter((idx) => idx >= 0);
+/** 家紋の輪郭サンプル点からランダムに複数点を選び、属性別の初動バーストを注入する */
+export function burstElementalContour(
+  fluid: FluidSimulation,
+  samplePoints: SamplePoint[],
+  frameEl: HTMLElement,
+  element: ElementSpec,
+  count = 22,
+): void {
+  if (samplePoints.length === 0) return;
 
-      if (validIndices.length > 0) {
-        for (let i = 0; i < count; i++) {
-          const elIdx = validIndices[Math.floor(Math.random() * validIndices.length)];
-          const el = geometries[elIdx];
-          const len = lengths[elIdx];
-          const ctm = el.getScreenCTM();
-          if (!ctm) continue;
-          try {
-            const localPt = el.getPointAtLength(Math.random() * len);
-            const sx = localPt.x * ctm.a + localPt.y * ctm.c + ctm.e;
-            const sy = localPt.x * ctm.b + localPt.y * ctm.d + ctm.f;
-            const dx = sx - cx;
-            const dy = sy - cy;
-            const dist = Math.hypot(dx, dy);
-            const angle = dist > 0.5 ? Math.atan2(dy, dx) : Math.random() * Math.PI * 2;
-            points.push({
-              nx: clamp(sx / viewW, 0.02, 0.98),
-              ny: clamp(sy / viewH, 0.02, 0.98),
-              outX: Math.cos(angle),
-              outY: Math.sin(angle),
-            });
-          } catch {
-            // SVGGeometry の変換失敗時はスキップしてフォールバックに任せる
-          }
-        }
-      }
+  const chosenCount = Math.min(count, samplePoints.length);
+  const pool = samplePoints.slice();
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const t = pool[i];
+    pool[i] = pool[j];
+    pool[j] = t;
+  }
+
+  for (let i = 0; i < chosenCount; i++) {
+    const mp = mapSamplePoint(pool[i], frameEl);
+    const col = i % 3 === 0 ? element.secondaryRgb : element.primaryRgb;
+
+    if (element.id === 'fire') {
+      const speed = rand(320, 620);
+      const swirl = rand(-110, 110);
+      const vx = mp.outX * speed - mp.outY * swirl;
+      const vy = mp.outY * speed + mp.outX * swirl - rand(140, 280);
+      fluid.splat(mp.nx, mp.ny, vx, vy, col[0], col[1], col[2], 0.026, 0.95);
+    } else if (element.id === 'thunder') {
+      const speed = rand(440, 820);
+      const sign = i % 2 === 0 ? 1 : -1;
+      const swirl = sign * rand(180, 320);
+      const vx = mp.outX * speed - mp.outY * swirl;
+      const vy = mp.outY * speed + mp.outX * swirl;
+      const c = i % 2 === 0 ? element.secondaryRgb : element.primaryRgb;
+      fluid.splat(mp.nx, mp.ny, vx, vy, c[0], c[1], c[2], 0.022, 1.0);
+    } else if (element.id === 'water') {
+      const speed = rand(220, 440);
+      const swirl = rand(180, 300);
+      const vx = mp.outX * speed - mp.outY * swirl;
+      const vy = mp.outY * speed + mp.outX * swirl;
+      fluid.splat(mp.nx, mp.ny, vx, vy, col[0], col[1], col[2], 0.028, 0.88);
+    } else if (element.id === 'wind') {
+      const speed = rand(280, 520);
+      const vx = mp.outX * speed + rand(120, 240);
+      const vy = mp.outY * speed - rand(80, 180);
+      fluid.splat(mp.nx, mp.ny, vx, vy, col[0], col[1], col[2], 0.027, 0.85);
+    } else {
+      // blossom
+      const speed = rand(190, 380);
+      const swirl = rand(90, 180);
+      const vx = mp.outX * speed - mp.outY * swirl;
+      const vy = mp.outY * speed + mp.outX * swirl - rand(40, 110);
+      fluid.splat(mp.nx, mp.ny, vx, vy, col[0], col[1], col[2], 0.029, 0.85);
     }
   }
-
-  if (points.length === 0) {
-    const rPx = Math.max(40, (Math.min(rect.width, rect.height) || 260) * 0.4);
-    for (let i = 0; i < count; i++) {
-      const a = (i / count) * Math.PI * 2 + rand(-0.18, 0.18);
-      const sx = cx + Math.cos(a) * rPx * rand(0.75, 1.05);
-      const sy = cy + Math.sin(a) * rPx * rand(0.75, 1.05);
-      points.push({
-        nx: clamp(sx / viewW, 0.02, 0.98),
-        ny: clamp(sy / viewH, 0.02, 0.98),
-        outX: Math.cos(a),
-        outY: Math.sin(a),
-      });
-    }
-  }
-
-  return points;
 }
 
-/** 家紋輪郭パスから外向きに色と速度を注入し、余韻が渦を巻く演出を発生させる */
-export function burstFromContour(
-  fluid: FluidSimulation,
-  svg: SVGSVGElement | null,
-  fallbackEl: HTMLElement,
-  theme: FluidTheme,
-  count = 24,
-): void {
-  const pts = sampleKamonContour(svg, fallbackEl, count);
-  for (let i = 0; i < pts.length; i++) {
-    const pt = pts[i];
-    const speed = rand(380, 820);
-    const swirl = rand(120, 230);
-    const vx = pt.outX * speed - pt.outY * swirl;
-    const vy = pt.outY * speed + pt.outX * swirl;
-    const col = i % 3 === 0 ? theme.plumeRgb01Alt : theme.glowRgb01;
-    fluid.splat(pt.nx, pt.ny, vx, vy, col[0], col[1], col[2], 0.026, 1.08);
-  }
+export interface AuraState {
+  acc: number;
+  cursor: number;
+  sparkTimer: number;
 }
 
-/** 紋場中央付近へ穏やかな引き込み渦を注入する */
-export function swirlAtCenter(
+/** 家紋の輪郭から属性別に穏やかな「後ろのモワモワ」を持続供給する */
+export function breatheElementalAura(
   fluid: FluidSimulation,
-  fallbackEl: HTMLElement,
-  theme: FluidTheme,
-): void {
-  const viewW = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 1);
-  const viewH = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 1);
-  const rect = fallbackEl.getBoundingClientRect();
-  const cxNorm = rect.width > 4 ? clamp((rect.left + rect.width * 0.5) / viewW, 0.1, 0.9) : 0.5;
-  const cyNorm = rect.height > 4 ? clamp((rect.top + rect.height * 0.5) / viewH, 0.1, 0.9) : 0.48;
-  const radiusNorm =
-    (Math.max(48, Math.min(rect.width, rect.height) * 0.35) || 85) / Math.min(viewW, viewH);
-
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + rand(-0.15, 0.15);
-    const nx = clamp(cxNorm + Math.cos(a) * radiusNorm, 0.03, 0.97);
-    const ny = clamp(cyNorm + Math.sin(a) * radiusNorm, 0.03, 0.97);
-    const speed = rand(180, 320);
-    const vx = -Math.sin(a) * speed + Math.cos(a) * 60;
-    const vy = Math.cos(a) * speed + Math.sin(a) * 60;
-    const col = i % 2 === 0 ? theme.plumeRgb01 : theme.plumeRgb01Alt;
-    fluid.splat(nx, ny, vx, vy, col[0], col[1], col[2], 0.028, 0.65);
-  }
-}
-
-/** 下部から sin(time) で揺らぎながら立ち昇る常時プルームを注入する */
-export function emitBottomPlume(
-  fluid: FluidSimulation,
-  theme: FluidTheme,
+  samplePoints: SamplePoint[],
+  frameEl: HTMLElement,
+  element: ElementSpec,
   dt: number,
   timeSec: number,
-  centerXNorm: number,
-  accRef: { value: number },
+  stateRef: AuraState,
 ): void {
+  if (samplePoints.length === 0) return;
   const safeDt = clamp(dt, 0, 0.05);
   if (safeDt <= 0) return;
 
-  if (theme.id === 'crimson') {
-    // 紅蓮の炎: 力強く揺らめき昇る上昇炎
-    accRef.value = Math.min(accRef.value + safeDt * 34, 4);
-    while (accRef.value >= 1) {
-      accRef.value -= 1;
-      const osc = Math.sin(timeSec * 2.4) * 0.036 + Math.sin(timeSec * 5.8) * 0.014;
-      const nx = clamp(centerXNorm + osc + rand(-0.03, 0.03), 0.06, 0.94);
-      const ny = 0.96;
-      const vx = Math.cos(timeSec * 3.0) * 85 + rand(-120, 120);
-      const vy = -rand(480, 860);
-      const col = Math.random() < 0.36 ? theme.plumeRgb01Alt : theme.plumeRgb01;
-      fluid.splat(nx, ny, vx, vy, col[0], col[1], col[2], 0.034, 0.72);
+  const rate =
+    element.id === 'fire'
+      ? 14
+      : element.id === 'thunder'
+        ? 10
+        : element.id === 'water'
+          ? 12
+          : element.id === 'wind'
+            ? 11
+            : 9;
+
+  stateRef.acc = Math.min(stateRef.acc + safeDt * rate, 4);
+
+  while (stateRef.acc >= 1) {
+    stateRef.acc -= 1;
+    stateRef.cursor = (stateRef.cursor + 7) % samplePoints.length;
+    const pt = samplePoints[stateRef.cursor];
+    const mp = mapSamplePoint(pt, frameEl);
+    const col = Math.random() < 0.35 ? element.secondaryRgb : element.primaryRgb;
+
+    if (element.id === 'fire') {
+      const sway = Math.sin(timeSec * 3.4 + stateRef.cursor) * 75;
+      const vx = mp.outX * 65 + sway;
+      const vy = mp.outY * 45 - rand(130, 230);
+      fluid.splat(mp.nx, mp.ny, vx, vy, col[0], col[1], col[2], 0.022, 0.36);
+    } else if (element.id === 'thunder') {
+      const swirl = (stateRef.cursor % 2 === 0 ? 1 : -1) * 110;
+      const vx = mp.outX * 85 - mp.outY * swirl;
+      const vy = mp.outY * 85 + mp.outX * swirl;
+      fluid.splat(mp.nx, mp.ny, vx, vy, col[0], col[1], col[2], 0.019, 0.3);
+    } else if (element.id === 'water') {
+      const vx = mp.outX * 36 - mp.outY * 145;
+      const vy = mp.outY * 36 + mp.outX * 145;
+      fluid.splat(mp.nx, mp.ny, vx, vy, col[0], col[1], col[2], 0.025, 0.32);
+    } else if (element.id === 'wind') {
+      const breeze = Math.sin(timeSec * 0.95) * 90 + 135;
+      const vx = mp.outX * 55 + breeze;
+      const vy = mp.outY * 55 - 70 + Math.cos(timeSec * 1.4) * 45;
+      fluid.splat(mp.nx, mp.ny, vx, vy, col[0], col[1], col[2], 0.024, 0.3);
+    } else {
+      // blossom
+      const vx = mp.outX * 48 - mp.outY * 80;
+      const vy = mp.outY * 48 + mp.outX * 80 - rand(25, 70);
+      fluid.splat(mp.nx, mp.ny, vx, vy, col[0], col[1], col[2], 0.025, 0.28);
     }
-    return;
   }
 
-  if (theme.id === 'indigo') {
-    // 深藍の霧: 静かに漂い昇る蒼霧
-    accRef.value = Math.min(accRef.value + safeDt * 15, 3);
-    while (accRef.value >= 1) {
-      accRef.value -= 1;
-      const sway = Math.sin(timeSec * 1.15) * 0.05;
-      const nx = clamp(centerXNorm + sway + rand(-0.04, 0.04), 0.06, 0.94);
-      const ny = 0.93;
-      const vx = Math.cos(timeSec * 1.5) * 44 + rand(-40, 40);
-      const vy = -rand(150, 300);
-      const col = Math.random() < 0.28 ? theme.plumeRgb01Alt : theme.plumeRgb01;
-      fluid.splat(nx, ny, vx, vy, col[0], col[1], col[2], 0.034, 0.42);
+  // 雷属性: 周期的な対向スパークパルス
+  if (element.id === 'thunder') {
+    stateRef.sparkTimer -= safeDt;
+    if (stateRef.sparkTimer <= 0) {
+      stateRef.sparkTimer = rand(1.3, 2.1);
+      const idxA = Math.floor(Math.random() * samplePoints.length);
+      const idxB = (idxA + Math.floor(samplePoints.length / 2)) % samplePoints.length;
+      for (const [idx, isGold] of [
+        [idxA, true],
+        [idxB, false],
+      ] as const) {
+        const mp = mapSamplePoint(samplePoints[idx], frameEl);
+        const c = isGold ? element.secondaryRgb : element.primaryRgb;
+        const spd = rand(360, 560);
+        const vx = mp.outX * spd - mp.outY * 180;
+        const vy = mp.outY * spd + mp.outX * 180;
+        fluid.splat(mp.nx, mp.ny, vx, vy, c[0], c[1], c[2], 0.018, 0.72);
+      }
     }
-    return;
-  }
-
-  // 漆黒×金箔: 緩やかに揺らぎ立ち昇る金煙・燻り
-  accRef.value = Math.min(accRef.value + safeDt * 17, 3);
-  while (accRef.value >= 1) {
-    accRef.value -= 1;
-    const sway = Math.sin(timeSec * 1.35) * 0.042;
-    const nx = clamp(centerXNorm + sway + rand(-0.025, 0.025), 0.06, 0.94);
-    const ny = 0.92;
-    const vx = Math.cos(timeSec * 1.7) * 38 + rand(-45, 45);
-    const vy = -rand(165, 340);
-    const col = Math.random() < 0.26 ? theme.plumeRgb01Alt : theme.plumeRgb01;
-    fluid.splat(nx, ny, vx, vy, col[0], col[1], col[2], 0.03, 0.46);
   }
 }

@@ -1,44 +1,33 @@
+import { MOTIF_ELEMENT, type ElementId, type MotifId } from './elements';
 import { hashString, mulberry32 } from './rng';
 
-export type Motif =
-  | 'petal' // 花弁(植物系)
-  | 'leaf' // 葉(植物系)
-  | 'diamond' // 菱(幾何系)
-  | 'scale' // 鱗(幾何系)
-  | 'star' // 星=小輪の環(幾何系)
-  | 'wave' // 波(流体系)
-  | 'cloud' // 雲(流体系)
-  | 'tomoe'; // 巴(流体系)
+export type FrameId =
+  | 'none'
+  | 'maru'
+  | 'double_maru'
+  | 'sumikiri'
+  | 'hishi'
+  | 'yukiwa'
+  | 'mokko'
+  | 'hakkaku';
 
-export type OuterRing = 'none' | 'thin' | 'thick' | 'double';
-export type LineStyle = 'fill' | 'stroke';
-export type CenterElement = 'none' | 'dot' | 'ring';
-/** 副紋: 主モチーフの間に挟む意匠(剣片喰・星梅鉢の構造) */
-export type Accent = 'none' | 'ken' | 'hoshi';
-/**
- * 構図: モチーフの並べ方。
- *  radial  — 中心の周りに n 回転(◯つ盛り。既定)
- *  cross   — 2つを斜めに交差(違い鷹羽の構造)
- *  embrace — 2つで抱える(抱き茗荷の構造)
- */
-export type Composition = 'radial' | 'cross' | 'embrace';
+export type CoreId = 'none' | 'hoshi' | 'hanabishi' | 'kotomoe' | 'ken' | 'kikusin';
+
+export type CrestStyle = 'solid' | 'outline';
 
 export interface KamonParams {
   seed: number;
-  /** 対称数(回転コピー数) 3〜12 */
-  n: number;
-  motif: Motif;
-  outerRing: OuterRing;
-  /** 塗り主体 or 線主体 */
-  lineStyle: LineStyle;
+  motif: MotifId;
+  element: ElementId;
+  frame: FrameId;
+  core: CoreId;
+  symmetry: number;
+  rotation: number;
+  scale: number;
   strokeWidth: number;
-  center: CenterElement;
-  accent: Accent;
-  composition: Composition;
-  /** モチーフ形状の連続バリエーション(0〜1) */
-  v1: number;
-  v2: number;
-  v3: number;
+  style: CrestStyle;
+  addSwords: boolean;
+  doubleLayer: boolean;
 }
 
 /** NFKC正規化 + trim。大文字小文字や漢字/かなの違いはそのまま紋に反映する。 */
@@ -56,60 +45,96 @@ function pickWeighted<T>(rng: () => number, items: [T, number][]): T {
   return items[items.length - 1][0];
 }
 
-/**
- * 名前から紋のパラメータを決定論的に生成する純関数。
- * rng の呼び出し順は決定論性の一部なので変更しないこと。
- */
+// 5属性が概ね均等に現れるよう重み付けした12種モチーフ
+const MOTIF_WEIGHTS: [MotifId, number][] = [
+  ['takanoha', 7],
+  ['uroko', 7],
+  ['kiku', 7],
+  ['tomoe', 11],
+  ['asa', 9],
+  ['seigaiha', 7],
+  ['kikko', 7],
+  ['shippo', 7],
+  ['katabami', 10],
+  ['tsuru', 10],
+  ['sakura', 10],
+  ['ume', 10],
+];
+
+const FRAME_WEIGHTS: [FrameId, number][] = [
+  ['none', 14],
+  ['maru', 22],
+  ['double_maru', 14],
+  ['sumikiri', 13],
+  ['hishi', 10],
+  ['yukiwa', 9],
+  ['mokko', 9],
+  ['hakkaku', 9],
+];
+
+const SYMMETRY_POOLS: Record<MotifId, number[]> = {
+  tomoe: [2, 3, 3, 4, 5],
+  katabami: [3, 3, 3, 4, 5],
+  kikko: [6, 6, 6, 8],
+  ume: [5, 5, 5, 6],
+  sakura: [5, 5, 5, 6],
+  asa: [6, 6, 8],
+  uroko: [3, 3, 3, 4, 6],
+  takanoha: [2, 2, 2, 3, 4],
+  kiku: [12, 16, 16, 20, 24],
+  seigaiha: [4, 6, 6, 8],
+  shippo: [4, 4, 4, 6],
+  tsuru: [2, 2, 2, 3],
+};
+
+const ROTATION_POOL = [0, 0, 0, 0, 15, -15, 30, -30, 45];
+
+/** 名前から紋のパラメータを決定論的に生成する純関数。 */
 export function generateKamon(name: string): KamonParams {
   const seed = hashString(normalizeName(name));
   const rng = mulberry32(seed);
 
-  // 偶数寄りに重み付け(紋らしさ)
-  let n = pickWeighted(rng, [
-    [3, 2], [4, 3], [5, 3], [6, 4], [7, 2],
-    [8, 4], [9, 1], [10, 2], [11, 1], [12, 2],
-  ]);
+  const motif = pickWeighted(rng, MOTIF_WEIGHTS);
+  const element = MOTIF_ELEMENT[motif];
+  const frame = pickWeighted(rng, FRAME_WEIGHTS);
 
-  const motif = pickWeighted<Motif>(rng, [
-    ['petal', 3], ['leaf', 2],
-    ['diamond', 2], ['scale', 2], ['star', 2],
-    ['wave', 2], ['cloud', 2], ['tomoe', 2],
-  ]);
+  const corePool: CoreId[] =
+    motif === 'seigaiha' || motif === 'tsuru'
+      ? ['none', 'none', 'none', 'hoshi', 'kotomoe']
+      : ['none', 'none', 'hoshi', 'hanabishi', 'kotomoe', 'ken', 'kikusin'];
+  const core = corePool[Math.floor(rng() * corePool.length)];
 
-  // 巴は対称数が多いと頭部が融合して破綻するため 3〜6 に折り返す
-  if (motif === 'tomoe' && n > 6) n = 3 + (n % 4);
+  const symPool = SYMMETRY_POOLS[motif];
+  const symmetry = symPool[Math.floor(rng() * symPool.length)];
 
-  const outerRing = pickWeighted<OuterRing>(rng, [
-    ['none', 25], ['thin', 25], ['thick', 30], ['double', 20],
-  ]);
+  const style: CrestStyle = rng() < 0.72 ? 'solid' : 'outline';
+  const addSwords =
+    motif === 'katabami' || motif === 'ume' ? rng() < 0.45 : rng() < 0.16;
+  const doubleLayer =
+    motif === 'kiku' || motif === 'sakura' || motif === 'kikko'
+      ? rng() < 0.55
+      : rng() < 0.28;
 
-  const lineStyle = pickWeighted<LineStyle>(rng, [['fill', 65], ['stroke', 35]]);
-  const strokeWidth = 1.8 + rng() * 1.4;
+  const rotation =
+    motif === 'tsuru' || motif === 'takanoha'
+      ? 0
+      : ROTATION_POOL[Math.floor(rng() * ROTATION_POOL.length)];
 
-  const center = pickWeighted<CenterElement>(rng, [
-    ['none', 45], ['dot', 30], ['ring', 25],
-  ]);
+  const scale = Number((0.88 + rng() * 0.08).toFixed(2));
+  const strokeWidth = Number((2.2 + rng() * 1.4).toFixed(1));
 
-  const v1 = rng();
-  const v2 = rng();
-  const v3 = rng();
-
-  // 副紋。rng の消費は既存の列の末尾に追加し、上記パラメータの互換を保つ。
-  // 扇形の間に余白を残すモチーフ・対称数でのみ採用する(融合・衝突の防止)。
-  const accentRoll = pickWeighted<Accent>(rng, [['none', 60], ['ken', 22], ['hoshi', 18]]);
-  const accentOk =
-    n <= 10 && (motif === 'petal' || motif === 'leaf' || motif === 'diamond' || motif === 'scale');
-
-  // 構図。これも rng は末尾に追記(既存の radial 紋を不変に保つ)。
-  // 直線的な意匠だけ採用し、環状(星・波・雲)は radial 固定にする。
-  const compRoll = pickWeighted<Composition>(rng, [['radial', 70], ['cross', 16], ['embrace', 14]]);
-  // 直線的な意匠のみ。環状(星・波・雲)と螺旋(巴)は交差・抱きで癒着するので radial 固定。
-  const compOk =
-    motif === 'petal' || motif === 'leaf' || motif === 'diamond' || motif === 'scale';
-  const composition = compOk ? compRoll : 'radial';
-
-  // 副紋は放射構図(radial)のときだけ。交差・抱きでは余白構造が変わるため付けない。
-  const accent = accentOk && composition === 'radial' ? accentRoll : 'none';
-
-  return { seed, n, motif, outerRing, lineStyle, strokeWidth, center, accent, composition, v1, v2, v3 };
+  return {
+    seed,
+    motif,
+    element,
+    frame,
+    core,
+    symmetry,
+    rotation,
+    scale,
+    strokeWidth,
+    style,
+    addSwords,
+    doubleLayer,
+  };
 }

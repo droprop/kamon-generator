@@ -1,8 +1,12 @@
 import gsap from 'gsap';
-import { reducedMotion } from './ceremony';
 import { mulberry32 } from './rng';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** OSの視差効果削減設定が有効か判定する */
+export function reducedMotion(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
 
 export interface EntranceElements {
   ambientSvg: SVGSVGElement | null;
@@ -21,7 +25,6 @@ export interface RevealElements {
   frame: HTMLElement;
   stageRing: SVGSVGElement;
   container: HTMLElement;
-  incantEl: HTMLElement;
   bloom: HTMLElement;
   shockEl: HTMLElement;
   shockOuterEl: HTMLElement;
@@ -29,10 +32,13 @@ export interface RevealElements {
   shineEl: HTMLElement;
   meiCutEl: HTMLElement;
   ownerEl: HTMLElement;
+  elementBadgeEl: HTMLElement;
+  readingEl: HTMLElement;
   nameEl: HTMLElement;
   sealEl: HTMLElement;
   sealRingEl: HTMLElement;
   metaEl: HTMLElement;
+  storyEl: HTMLElement;
   actionButtons: HTMLButtonElement[];
 }
 
@@ -497,17 +503,19 @@ export function resetRevealVisuals(els: RevealElements): void {
   const allTargets: Element[] = [
     els.frame,
     els.stageRing,
-    els.incantEl,
     els.bloom,
     els.shockEl,
     els.shockOuterEl,
     els.shineEl,
     els.meiCutEl,
     els.ownerEl,
+    els.elementBadgeEl,
+    els.readingEl,
     els.nameEl,
     els.sealEl,
     els.sealRingEl,
     els.metaEl,
+    els.storyEl,
     ...els.actionButtons,
     ...nameSpans,
   ];
@@ -521,16 +529,19 @@ export function resetRevealVisuals(els: RevealElements): void {
     els.frame,
     els.stageRing,
     els.ownerEl,
+    els.elementBadgeEl,
+    els.readingEl,
     els.nameEl,
     els.sealEl,
     els.metaEl,
+    els.storyEl,
     ...els.actionButtons,
     ...nameSpans,
   ];
   if (kamonSvg) steady.push(kamonSvg);
   gsap.set(steady, { clearProps: 'transform,filter,opacity' });
 
-  gsap.set([els.incantEl, els.bloom, els.shockEl, els.shockOuterEl, els.sealRingEl, els.shineEl], {
+  gsap.set([els.bloom, els.shockEl, els.shockOuterEl, els.sealRingEl, els.shineEl], {
     opacity: 0,
     clearProps: 'transform,filter',
   });
@@ -544,8 +555,6 @@ export function resetRevealVisuals(els: RevealElements): void {
 export function createRevealTimeline(
   els: RevealElements,
   opts: {
-    writeStartMs: number;
-    climaxAtMs: number;
     seed: number;
     n: number;
     burstColors?: [string, string];
@@ -553,9 +562,7 @@ export function createRevealTimeline(
     onFoilReady: () => void;
   },
 ): { kill(): void } {
-  const writeStartSec = opts.writeStartMs / 1000;
-  const climaxSec = opts.climaxAtMs / 1000;
-  const climaxStart = Math.max(0, climaxSec - 0.08);
+  const climaxAt = 0.14;
   const mobile = window.matchMedia('(max-width: 600px)').matches;
 
   const burstPaths = populateBurstLines(els.burstLinesEl, opts.seed, opts.n, opts.burstColors);
@@ -566,88 +573,81 @@ export function createRevealTimeline(
 
   const hideAtStart: Element[] = [
     els.ownerEl,
+    els.elementBadgeEl,
+    els.readingEl,
     els.sealEl,
     els.metaEl,
+    els.storyEl,
     ...els.actionButtons,
     ...nameSpans,
   ];
   if (kamonSvg) hideAtStart.push(kamonSvg);
   tl.set(hideAtStart, { opacity: 0 }, 0);
   tl.set(
-    [els.incantEl, els.bloom, els.shockEl, els.shockOuterEl, els.sealRingEl, els.shineEl, els.meiCutEl],
+    [els.bloom, els.shockEl, els.shockOuterEl, els.sealRingEl, els.shineEl, els.meiCutEl],
     { opacity: 0 },
     0,
   );
 
-  // 詠唱: ふわっと現れ、筆が走る直前に霧散する
-  tl.fromTo(
-    els.incantEl,
-    { opacity: 0, y: 10, scale: 1, filter: 'blur(5px)' },
-    { opacity: 0.86, y: 0, scale: 1, filter: 'blur(0px)', duration: 0.42, ease: 'power2.out' },
-    0,
-  ).to(
-    els.incantEl,
-    { opacity: 0, y: -12, scale: 1.06, filter: 'blur(6px)', duration: 0.36, ease: 'power2.in' },
-    Math.max(0.45, writeStartSec - 0.08),
-  );
-
-  // 紋場・結界環の溜め
+  // 結界環の巻き込みと紋の立ち上がり (t = 0)
   tl.fromTo(
     els.frame,
-    { scale: 0.93 },
-    { scale: 1, duration: Math.max(0.2, climaxSec - 0.16), ease: 'power2.out' },
+    { scale: 0.92 },
+    { scale: 1, duration: 0.14, ease: 'power2.out' },
     0,
   ).fromTo(
     els.stageRing,
-    { scale: 0.88, opacity: 0.25, rotation: -42 },
-    {
-      scale: 1.035,
-      opacity: 0.88,
-      rotation: 8,
-      duration: Math.max(0.25, climaxSec - 0.08),
-      ease: 'power2.inOut',
-    },
+    { scale: 0.86, opacity: 0.24, rotation: -36 },
+    { scale: 1.035, opacity: 0.9, rotation: 6, duration: 0.16, ease: 'power2.inOut' },
     0,
   );
 
-  // 打ち込みの圧縮と反発
+  if (kamonSvg) {
+    tl.fromTo(
+      kamonSvg,
+      { opacity: 0, scale: 0.84 },
+      { opacity: 1, scale: 1, duration: 0.3, ease: 'back.out(1.35)', clearProps: 'opacity,transform' },
+      0.02,
+    );
+  }
+
+  // 打ち込みの圧縮と反発 + 決め (t = 0.14)
   tl.to(
     els.frame,
     {
       keyframes: [
-        { scale: 0.962, duration: 0.1, ease: 'power2.in' },
-        { scale: 1.022, duration: 0.12, ease: 'power2.out' },
-        { scale: 1, duration: 0.24, ease: 'back.out(2)' },
+        { scale: 0.964, duration: 0.08, ease: 'power2.in' },
+        { scale: 1.022, duration: 0.1, ease: 'power2.out' },
+        { scale: 1, duration: 0.22, ease: 'back.out(2)' },
       ],
       clearProps: 'transform',
     },
-    Math.max(0, climaxSec - 0.14),
+    0.12,
   );
 
-  // 決め: 結界ロック・二重衝撃波・集中線・朱残光・背景微回転
   tl.to(
     els.stageRing,
     {
       rotation: 0,
       scale: 1,
       opacity: 1,
-      duration: 0.42,
-      ease: 'back.out(2.6)',
+      duration: 0.38,
+      ease: 'back.out(2.4)',
       clearProps: 'transform,opacity',
     },
-    climaxStart,
+    climaxAt,
   )
     .fromTo(
       els.shockEl,
-      { opacity: 0.9, scale: 0.92 },
-      { opacity: 0, scale: 1.32, duration: 0.58, ease: 'expo.out' },
-      climaxStart,
+      { opacity: 0.92, scale: 0.92 },
+      { opacity: 0, scale: 1.32, duration: 0.56, ease: 'expo.out' },
+      climaxAt,
     )
     .fromTo(
       els.shockOuterEl,
       { opacity: 0.48, scale: 0.94 },
-      { opacity: 0, scale: 1.44, duration: 0.72, ease: 'expo.out' },
-      Math.max(0, climaxSec - 0.02),
+      { opacity: 0, scale: 1.44, duration: 0.68, ease: 'expo.out' },
+      climaxAt + 0.03,
     )
     .fromTo(
       burstPaths,
@@ -659,81 +659,62 @@ export function createRevealTimeline(
         ease: 'expo.out',
         stagger: { amount: 0.05, from: 'random' },
       },
-      climaxStart,
+      climaxAt,
     )
     .to(
       burstPaths,
-      { opacity: 0, scale: 1.18, duration: 0.34, ease: 'power2.out' },
-      climaxStart + 0.16,
+      { opacity: 0, scale: 1.18, duration: 0.32, ease: 'power2.out' },
+      climaxAt + 0.16,
     )
     .fromTo(
       els.bloom,
       { opacity: 0, scale: 0.92 },
-      { opacity: 0.88, scale: 1.04, duration: 0.26, ease: 'power2.out' },
-      climaxStart,
+      { opacity: 0.85, scale: 1.04, duration: 0.24, ease: 'power2.out' },
+      climaxAt,
     )
     .to(
       els.bloom,
-      { opacity: 0, scale: 1.08, duration: 0.78, ease: 'power2.out' },
-      climaxStart + 0.26,
+      { opacity: 0, scale: 1.08, duration: 0.72, ease: 'power2.out' },
+      climaxAt + 0.24,
     );
 
   if (els.ambientSvg) {
     tl.to(
       els.ambientSvg,
-      { rotation: '+=12', duration: 1.35, ease: 'expo.out' },
-      climaxStart,
+      { rotation: '+=10', duration: 1.25, ease: 'expo.out' },
+      climaxAt,
     );
   }
   if (opts.onClimax) {
-    tl.call(opts.onClimax, [], climaxStart);
+    tl.call(opts.onClimax, [], climaxAt);
   }
 
-  // 完成 SVG への手渡し
-  if (kamonSvg) {
-    tl.fromTo(
-      kamonSvg,
-      { opacity: 0 },
-      { opacity: 1, duration: 0.24, ease: 'power2.out', clearProps: 'opacity,transform' },
-      climaxSec,
-    );
-  }
-
-  // 所有者名
-  tl.fromTo(
-    els.ownerEl,
-    { opacity: 0, y: 12 },
-    { opacity: 1, y: 0, duration: 0.44, ease: 'power3.out', clearProps: 'transform' },
-    climaxSec + 0.08,
-  );
-
-  // 納刀の一閃
-  const cutAt = climaxSec + 0.16;
+  // 納刀の一閃 + 銘の顕現 (t = 0.24)
+  const cutAt = 0.24;
   if (!mobile) {
     tl.set(
       els.meiCutEl,
       { xPercent: -50, yPercent: 0, scaleX: 1, scaleY: 0, opacity: 0, transformOrigin: 'center top' },
       cutAt,
     )
-      .to(els.meiCutEl, { scaleY: 1, opacity: 1, duration: 0.16, ease: 'expo.out' }, cutAt)
-      .set(els.meiCutEl, { transformOrigin: 'center bottom' }, cutAt + 0.16)
-      .to(els.meiCutEl, { scaleY: 0, opacity: 0, duration: 0.22, ease: 'expo.in' }, cutAt + 0.16);
+      .to(els.meiCutEl, { scaleY: 1, opacity: 1, duration: 0.15, ease: 'expo.out' }, cutAt)
+      .set(els.meiCutEl, { transformOrigin: 'center bottom' }, cutAt + 0.15)
+      .to(els.meiCutEl, { scaleY: 0, opacity: 0, duration: 0.2, ease: 'expo.in' }, cutAt + 0.15);
   } else {
     tl.set(
       els.meiCutEl,
       { xPercent: 0, yPercent: -50, scaleY: 1, scaleX: 0, opacity: 0, transformOrigin: 'left center' },
       cutAt,
     )
-      .to(els.meiCutEl, { scaleX: 1, opacity: 1, duration: 0.16, ease: 'expo.out' }, cutAt)
-      .set(els.meiCutEl, { transformOrigin: 'right center' }, cutAt + 0.16)
-      .to(els.meiCutEl, { scaleX: 0, opacity: 0, duration: 0.22, ease: 'expo.in' }, cutAt + 0.16);
+      .to(els.meiCutEl, { scaleX: 1, opacity: 1, duration: 0.15, ease: 'expo.out' }, cutAt)
+      .set(els.meiCutEl, { transformOrigin: 'right center' }, cutAt + 0.15)
+      .to(els.meiCutEl, { scaleX: 0, opacity: 0, duration: 0.2, ease: 'expo.in' }, cutAt + 0.15);
   }
 
-  // 銘の顕現(一文字ずつざざっと)
   if (nameSpans.length > 0) {
     const charFrom = mobile
-      ? { opacity: 0, x: -16, y: -5, scale: 1.16, filter: 'blur(5px)' }
-      : { opacity: 0, y: -18, x: 5, scale: 1.18, filter: 'blur(5px)' };
+      ? { opacity: 0, x: -14, y: -4, scale: 1.14, filter: 'blur(4px)' }
+      : { opacity: 0, y: -16, x: 4, scale: 1.15, filter: 'blur(4px)' };
     tl.fromTo(
       nameSpans,
       charFrom,
@@ -743,73 +724,80 @@ export function createRevealTimeline(
         y: 0,
         scale: 1,
         filter: 'blur(0px)',
-        duration: 0.36,
-        stagger: 0.045,
-        ease: 'back.out(1.7)',
+        duration: 0.34,
+        stagger: 0.042,
+        ease: 'back.out(1.65)',
         clearProps: 'transform,filter',
       },
-      climaxSec + 0.22,
+      cutAt + 0.04,
     );
   }
 
-  // 箔押し一閃 → 完了後に3Dチルト＆追従を解放
-  tl.fromTo(
-    els.shineEl,
-    { opacity: 0, xPercent: -135, rotation: 0 },
-    { opacity: 0.95, xPercent: 0, duration: 0.3, ease: 'power2.in' },
-    climaxSec + 0.28,
-  ).to(
-    els.shineEl,
-    { opacity: 0, xPercent: 135, duration: 0.42, ease: 'power2.out', onComplete: opts.onFoilReady },
-    climaxSec + 0.58,
-  );
-
-  // 落款の捺印 + 朱波紋
+  // 落款の捺印 + 朱波紋 (t = 0.48)
   tl.fromTo(
     els.sealEl,
-    { opacity: 0, scale: 2.7, rotation: -22 },
-    { opacity: 1, scale: 0.84, rotation: 2, duration: 0.14, ease: 'power4.in' },
-    climaxSec + 0.48,
+    { opacity: 0, scale: 2.6, rotation: -22 },
+    { opacity: 1, scale: 0.84, rotation: 2, duration: 0.13, ease: 'power4.in' },
+    0.48,
   )
     .to(
       els.sealEl,
-      { scale: 1, rotation: -3, duration: 0.24, ease: 'back.out(2.8)' },
-      climaxSec + 0.62,
+      { scale: 1, rotation: -3, duration: 0.22, ease: 'back.out(2.6)' },
+      0.61,
     )
     .fromTo(
       els.sealRingEl,
       { opacity: 0.85, scale: 0.72 },
-      { opacity: 0, scale: 1.58, duration: 0.42, ease: 'expo.out' },
-      climaxSec + 0.62,
+      { opacity: 0, scale: 1.56, duration: 0.4, ease: 'expo.out' },
+      0.61,
     );
 
-  // 紋籍メタ・操作ボタン群
+  // 所有者・属性バッジ・読み・メタ・由来・ボタン群・箔押し一閃 (t = 0.56)
   tl.fromTo(
-    els.metaEl,
+    [els.ownerEl, els.elementBadgeEl, els.readingEl, els.metaEl, els.storyEl],
     { opacity: 0, y: 10 },
-    { opacity: 1, y: 0, duration: 0.42, ease: 'power3.out', clearProps: 'transform' },
-    climaxSec + 0.64,
-  ).fromTo(
-    els.actionButtons,
-    { opacity: 0, y: 14, scale: 0.94 },
     {
       opacity: 1,
       y: 0,
-      scale: 1,
-      duration: 0.42,
-      stagger: 0.065,
-      ease: 'back.out(1.6)',
+      duration: 0.38,
+      stagger: 0.045,
+      ease: 'power3.out',
       clearProps: 'transform',
     },
-    climaxSec + 0.68,
-  );
+    0.56,
+  )
+    .fromTo(
+      els.actionButtons,
+      { opacity: 0, y: 12, scale: 0.95 },
+      {
+        opacity: 1,
+        y: 0,
+        scale: 1,
+        duration: 0.38,
+        stagger: 0.055,
+        ease: 'back.out(1.5)',
+        clearProps: 'transform',
+      },
+      0.62,
+    )
+    .fromTo(
+      els.shineEl,
+      { opacity: 0, xPercent: -135, rotation: 0 },
+      { opacity: 0.9, xPercent: 0, duration: 0.28, ease: 'power2.in' },
+      0.56,
+    )
+    .to(
+      els.shineEl,
+      { opacity: 0, xPercent: 135, duration: 0.4, ease: 'power2.out', onComplete: opts.onFoilReady },
+      0.84,
+    );
 
   return {
     kill(): void {
       tl.kill();
       els.burstLinesEl.replaceChildren();
       gsap.set(
-        [els.incantEl, els.bloom, els.shockEl, els.shockOuterEl, els.sealRingEl, els.shineEl],
+        [els.bloom, els.shockEl, els.shockOuterEl, els.sealRingEl, els.shineEl],
         { opacity: 0, clearProps: 'transform,filter' },
       );
       gsap.set(els.meiCutEl, { opacity: 0, clearProps: 'transform,transformOrigin' });
@@ -1017,66 +1005,4 @@ export function showToast(toastEl: HTMLElement, message: string): void {
       { xPercent: -50, x: 0, y: -6, opacity: 0, duration: 0.26, ease: 'power2.in' },
       '+=2.0',
     );
-}
-
-/** 流体調律パネルの開閉アニメーション制御 */
-export function setupFluidPanelMotion(
-  panel: HTMLElement,
-  toggleBtn: HTMLButtonElement,
-  closeBtn: HTMLButtonElement,
-): { setOpen(open: boolean, instant?: boolean): void; isOpen(): boolean } {
-  let openState = false;
-
-  const applyOpen = (open: boolean, instant = false): void => {
-    openState = open;
-    panel.classList.toggle('is-open', open);
-    panel.setAttribute('aria-hidden', String(!open));
-    toggleBtn.setAttribute('aria-expanded', String(open));
-    gsap.killTweensOf(panel);
-
-    const mobile = window.matchMedia('(max-width: 720px)').matches;
-    if (instant || reducedMotion()) {
-      gsap.set(panel, {
-        x: 0,
-        y: 0,
-        opacity: open ? 1 : 0,
-        pointerEvents: open ? 'auto' : 'none',
-      });
-      return;
-    }
-
-    if (open) {
-      gsap.set(panel, { pointerEvents: 'auto' });
-      gsap.fromTo(
-        panel,
-        mobile ? { y: 20, x: 0, opacity: 0 } : { x: 24, y: 0, opacity: 0 },
-        { x: 0, y: 0, opacity: 1, duration: 0.38, ease: 'power3.out', clearProps: 'transform' },
-      );
-    } else {
-      gsap.to(panel, {
-        x: mobile ? 0 : 22,
-        y: mobile ? 18 : 0,
-        opacity: 0,
-        duration: 0.24,
-        ease: 'power2.in',
-        onComplete: () => {
-          if (!openState) {
-            gsap.set(panel, { pointerEvents: 'none' });
-          }
-        },
-      });
-    }
-  };
-
-  toggleBtn.addEventListener('click', () => applyOpen(!openState));
-  closeBtn.addEventListener('click', () => applyOpen(false));
-
-  return {
-    setOpen(open: boolean, instant = false): void {
-      applyOpen(open, instant);
-    },
-    isOpen(): boolean {
-      return openState;
-    },
-  };
 }
