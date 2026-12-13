@@ -6,6 +6,19 @@ import { kamonName, MOTIF_NAMES } from './name';
 import { exportPng } from './export';
 import { playCeremony, reducedMotion, type Ceremony } from './ceremony';
 import { playInkBurst, renderCrestMask, warmInk, brushDurationMs, bloomDurationMs, type InkHandle } from './ink';
+import {
+  createRevealTimeline,
+  createStageInteractive,
+  playInvertFlip,
+  playPageEntrance,
+  resetRevealVisuals,
+  revealResultContainer,
+  setupActionButtons,
+  setupInputMotion,
+  setupMagneticPrimaryButton,
+  showToast,
+  type RevealElements,
+} from './motion';
 
 const INK = '#211c14';
 const PAPER = '#fbf8ee';
@@ -17,27 +30,44 @@ const PAPER = '#fbf8ee';
  */
 const GATE_MS = 400;
 
+const ambientSvg = document.querySelector<SVGSVGElement>('.ambient svg');
+const emblemEl = document.querySelector('header .emblem') as HTMLElement;
+const riteEl = document.querySelector('header .rite') as HTMLElement;
+const titleEl = document.querySelector('header h1') as HTMLElement;
+const leadEl = document.querySelector('header .lead') as HTMLElement;
+const headerRuleEl = document.getElementById('header-rule') as HTMLElement;
+
 const form = document.getElementById('form') as HTMLFormElement;
+const inputWrap = document.getElementById('input-wrap') as HTMLElement;
 const input = document.getElementById('name-input') as HTMLInputElement;
+const inputLineActive = document.getElementById('input-line-active') as HTMLElement;
+const generateBtn = document.getElementById('generate-btn') as HTMLButtonElement;
+
 const result = document.getElementById('result') as HTMLElement;
+const stageEl = document.querySelector('.stage') as HTMLElement;
 const frame = document.getElementById('kamon-frame') as HTMLElement;
+const stageRingEl = document.getElementById('stage-ring') as unknown as SVGSVGElement;
 const container = document.getElementById('kamon-container') as HTMLElement;
 const inkCanvas = document.getElementById('ink-canvas') as HTMLCanvasElement;
 const bloom = document.getElementById('bloom') as HTMLElement;
 const shockEl = document.getElementById('shockwave') as HTMLElement;
+const shockOuterEl = document.getElementById('shockwave-outer') as HTMLElement;
 const splashEl = document.getElementById('splash-layer') as unknown as SVGSVGElement;
+const burstLinesEl = document.getElementById('burst-lines') as unknown as SVGSVGElement;
 const elementEl = document.getElementById('element-layer') as unknown as SVGSVGElement;
 const incantEl = document.getElementById('incant') as HTMLElement;
 const shineEl = document.getElementById('shine') as HTMLElement;
 const ownerEl = document.getElementById('kamon-owner') as HTMLElement;
 const nameEl = document.getElementById('kamon-name') as HTMLElement;
 const sealEl = document.getElementById('kamon-seal') as HTMLElement;
+const sealRingEl = document.getElementById('seal-ring') as HTMLElement;
 const meiCutEl = document.getElementById('mei-cut') as HTMLElement;
 const metaEl = document.getElementById('kamon-meta') as HTMLElement;
-const actionsEl = document.querySelector('.actions') as HTMLElement;
 const saveBtn = document.getElementById('save-btn') as HTMLButtonElement;
 const shareBtn = document.getElementById('share-btn') as HTMLButtonElement;
 const invertBtn = document.getElementById('invert-btn') as HTMLButtonElement;
+const footerEl = document.querySelector('main footer') as HTMLElement;
+const toastEl = document.getElementById('toast') as HTMLElement;
 
 interface State {
   name: string;
@@ -49,9 +79,33 @@ interface State {
 let state: State | null = null;
 let ceremony: Ceremony | null = null;
 let ink: InkHandle | null = null;
-let reveals: Animation[] = [];
+let revealCtrl: { kill(): void } | null = null;
+let invertCtrl: { cancel(): void } | null = null;
+let inputMotion: ReturnType<typeof setupInputMotion> | null = null;
+let primaryBtnMotion: ReturnType<typeof setupMagneticPrimaryButton> | null = null;
+let stageInteractive: ReturnType<typeof createStageInteractive> | null = null;
 let drawSeq = 0; // draw 世代。非同期で用意した筆紋が古い生成に紛れ込むのを防ぐ
 let revealed = false; // result セクションを一度でも表示したか
+
+const revealEls: RevealElements = {
+  ambientSvg,
+  frame,
+  stageRing: stageRingEl,
+  container,
+  incantEl,
+  bloom,
+  shockEl,
+  shockOuterEl,
+  burstLinesEl,
+  shineEl,
+  meiCutEl,
+  ownerEl,
+  nameEl,
+  sealEl,
+  sealRingEl,
+  metaEl,
+  actionButtons: [saveBtn, shareBtn, invertBtn],
+};
 
 const KANJI_NUM: Record<number, string> = {
   3: '三', 4: '四', 5: '五', 6: '六', 7: '七',
@@ -80,170 +134,6 @@ function setTexts(): void {
     `紋籍 第${p.seed.toString(16).toUpperCase().padStart(8, '0')}号`;
 }
 
-/** 爆ぜとクライマックス以降の余韻: 詠唱・膨張・衝撃波・集中線・残光・捺印・銘の顕現 */
-function reveal(burst: number, at: number): void {
-  const ease = 'cubic-bezier(0.2, 0.7, 0.2, 1)';
-
-  // 詠唱: 落墨のあいだ、結びの文言が紋場に浮かび、爆ぜと同時に霧散する
-  reveals.push(
-    incantEl.animate(
-      [
-        { opacity: 0, transform: 'translateY(8px)', filter: 'blur(4px)' },
-        { opacity: 0.85, transform: 'none', filter: 'blur(0px)', offset: 0.3 },
-        { opacity: 0.85, offset: 0.78 },
-        { opacity: 0, transform: 'translateY(-8px) scale(1.05)', filter: 'blur(5px)' },
-      ],
-      { duration: burst + 240, easing: 'ease-in-out' },
-    ),
-  );
-  const show = (el: HTMLElement, delay: number, dur = 480): void => {
-    reveals.push(
-      el.animate(
-        [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }],
-        { delay, duration: dur, easing: ease, fill: 'backwards' },
-      ),
-    );
-  };
-
-  // ぐわっと: 落墨から完成まで、紋場そのものが膨らみ続ける
-  reveals.push(
-    frame.animate(
-      [{ transform: 'scale(0.94)' }, { transform: 'scale(1)' }],
-      { duration: Math.max(1, at - 150), easing: 'cubic-bezier(0.16, 0.7, 0.2, 1)', fill: 'both' },
-    ),
-  );
-
-  // 打ち込みの衝撃: 沈み込んで据わる紋場、衝撃波、墨の集中線、朱の残光
-  reveals.push(
-    frame.animate(
-      [
-        { transform: 'scale(1)' },
-        { transform: 'scale(0.968)', offset: 0.3 },
-        { transform: 'scale(1.015)', offset: 0.65 },
-        { transform: 'scale(1)' },
-      ],
-      { delay: Math.max(0, at - 160), duration: 360, easing: 'ease-in-out' },
-    ),
-  );
-  reveals.push(
-    shockEl.animate(
-      [
-        { opacity: 0.85, transform: 'scale(0.94)' },
-        { opacity: 0, transform: 'scale(1.26)' },
-      ],
-      { delay: Math.max(0, at - 120), duration: 600, easing: 'cubic-bezier(0.1, 0.6, 0.3, 1)' },
-    ),
-  );
-  reveals.push(
-    bloom.animate(
-      [{ opacity: 0 }, { opacity: 0.85, offset: 0.22 }, { opacity: 0 }],
-      { delay: Math.max(0, at - 120), duration: 1000, easing: 'ease-out' },
-    ),
-  );
-
-  // 納刀の一閃: 銘の柱(PC=縦 / スマホ=横)を刃のように走り抜ける
-  {
-    const mobile = window.matchMedia('(max-width: 600px)').matches;
-    const base = mobile ? 'translateY(-50%)' : 'translateX(-50%)';
-    const axis = mobile ? 'scaleX' : 'scaleY';
-    reveals.push(
-      meiCutEl.animate(
-        [
-          { opacity: 0, transform: `${base} ${axis}(0)` },
-          { opacity: 1, transform: `${base} ${axis}(1)`, offset: 0.4 },
-          { opacity: 1, transform: `${base} ${axis}(1)`, offset: 0.7 },
-          { opacity: 0, transform: `${base} ${axis}(1)` },
-        ],
-        { delay: at + 180, duration: 460, easing: 'cubic-bezier(0.25, 0.85, 0.2, 1)', fill: 'backwards' },
-      ),
-    );
-  }
-
-  // 銘のカットイン: 一閃に続けて、銘が立ち上がる
-  show(ownerEl, at + 60);
-  reveals.push(
-    nameEl.animate(
-      [
-        { opacity: 0, transform: 'translateY(-40px) skewY(4deg) scale(1.08)' },
-        { opacity: 1, transform: 'translateY(3px) skewY(-1deg) scale(1)', offset: 0.6 },
-        { opacity: 1, transform: 'translateY(0) skewY(0deg) scale(1)' },
-      ],
-      { delay: at + 260, duration: 300, easing: 'cubic-bezier(0.2, 0.9, 0.25, 1)', fill: 'backwards' },
-    ),
-  );
-
-  // 落款は勢いよく捺す
-  const sealAt = at + 520;
-  reveals.push(
-    sealEl.animate(
-      [
-        { opacity: 0, transform: 'scale(2.6) rotate(-16deg)' },
-        { opacity: 1, transform: 'scale(0.86) rotate(-2deg)', offset: 0.6 },
-        { opacity: 1, transform: 'scale(1) rotate(-3deg)' },
-      ],
-      { delay: sealAt, duration: 240, easing: 'cubic-bezier(0.3, 1.2, 0.3, 1)', fill: 'backwards' },
-    ),
-  );
-  show(metaEl, sealAt + 120);
-  show(actionsEl, sealAt + 220, 520);
-
-  // 箔押し: 決めのあと、刃金の光が紋の表面を一度だけ走り抜ける
-  const sweep = shineEl.animate(
-    [
-      { opacity: 0, transform: 'translateX(-130%) rotate(0deg)' },
-      { opacity: 1, offset: 0.28 },
-      { opacity: 0, transform: 'translateX(130%) rotate(0deg)' },
-    ],
-    { delay: at + 300, duration: 780, easing: 'cubic-bezier(0.35, 0, 0.2, 1)', fill: 'backwards' },
-  );
-  reveals.push(sweep);
-  // 光が抜けたら、紋はそのまま箔押しになる(以降はなぞると光が動く)
-  sweep.finished.then(startFoil).catch(() => undefined);
-}
-
-/* ---------- 箔押し — 完成した紋の表面で、金の光が指を追う ---------- */
-
-let foilOn = false;
-
-function moveFoil(e: PointerEvent): void {
-  const r = frame.getBoundingClientRect();
-  const x = (e.clientX - r.left) / r.width; // 0(左端)〜1(右端)
-  const y = (e.clientY - r.top) / r.height;
-  // 光条は指の少し先を行き、上下位置で傾く(箔が光を拾う角度)
-  shineEl.style.transform =
-    `translateX(${((x - 0.5) * 230).toFixed(1)}%) rotate(${((y - 0.5) * -14).toFixed(1)}deg)`;
-  // 中央をなぞるほど強く光る
-  shineEl.style.opacity = (0.35 + (1 - Math.abs(x - 0.5) * 2) * 0.5).toFixed(2);
-}
-
-function fadeFoil(): void {
-  shineEl.style.opacity = '0';
-}
-
-function startFoil(): void {
-  if (foilOn || reducedMotion()) return;
-  foilOn = true;
-  // 遷移を効かせる前に、基準値と同じ静止姿勢を明示的に置く。
-  // ここを飛ばすと、一閃の終わりから逆走する光が見えてしまう。
-  shineEl.style.transform = 'translateX(-130%) rotate(0deg)';
-  shineEl.style.opacity = '0';
-  shineEl.classList.add('foil');
-  frame.addEventListener('pointermove', moveFoil);
-  frame.addEventListener('pointerleave', fadeFoil);
-  frame.addEventListener('pointercancel', fadeFoil);
-}
-
-function stopFoil(): void {
-  if (!foilOn) return;
-  foilOn = false;
-  frame.removeEventListener('pointermove', moveFoil);
-  frame.removeEventListener('pointerleave', fadeFoil);
-  frame.removeEventListener('pointercancel', fadeFoil);
-  shineEl.classList.remove('foil');
-  shineEl.style.transform = '';
-  shineEl.style.opacity = '';
-}
-
 /** 紋(SVG)から、筆演出が使う白=墨のマスクを起こす。失敗しても演出は続ける */
 function buildCrestMask(plan: ReturnType<typeof buildPlan>): Promise<HTMLCanvasElement | undefined> {
   const maskSvg = renderKamon(plan, { ink: '#ffffff', paper: '#000000' });
@@ -259,9 +149,11 @@ async function draw(withCeremony: boolean): Promise<void> {
   ceremony = null;
   ink?.cancel();
   ink = null;
-  for (const a of reveals) a.cancel();
-  reveals = [];
-  stopFoil();
+  revealCtrl?.kill();
+  revealCtrl = null;
+  invertCtrl?.cancel();
+  invertCtrl = null;
+  stageInteractive?.stop();
 
   const plan = buildPlan(state.params);
   const animated = withCeremony && !reducedMotion();
@@ -290,23 +182,14 @@ async function draw(withCeremony: boolean): Promise<void> {
   const svg = renderKamon(plan, colors(state.inverted));
   container.replaceChildren(svg);
   setTexts();
-  result.hidden = false;
-
-  if (!revealed) {
-    revealed = true;
-    if (!reducedMotion()) {
-      reveals.push(
-        result.animate(
-          [{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }],
-          { duration: 650, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' },
-        ),
-      );
-    }
-  }
+  const isFirstReveal = !revealed;
+  revealed = true;
+  revealResultContainer(result, stageEl, isFirstReveal);
 
   if (!animated) {
-    // 儀式を伴わない表示(反転・共有リンクからの復元)でも箔押しは効かせる
-    startFoil();
+    // 儀式を伴わない表示(共有リンクからの復元など)でも箔押しとチルトは効かせる
+    resetRevealVisuals(revealEls);
+    stageInteractive?.start();
     return;
   }
 
@@ -321,7 +204,7 @@ async function draw(withCeremony: boolean): Promise<void> {
     const writeMs = totalMs - bloomMs; // 筆フェーズの長さ
     const climaxAt = writeStartMs + writeMs; // 紋の書き上がり = 決めの時刻
 
-    // 演出全体で共有する時計の原点。WAAPI も WebGL もここからの経過で動かす
+    // 演出全体で共有する時計の原点。GSAP も WebGL もここからの経過で動かす
     const t0 = performance.now();
 
     // 飛墨・八百万(雷/風など)は「筆で書く〜決め」に同期させる。
@@ -357,25 +240,25 @@ async function draw(withCeremony: boolean): Promise<void> {
       });
     }
 
-    // 紋(SVG)は筆書きの「最後まで」伏せておき、書き上がってから受け渡す。
-    // WebGL の筆は書き終え(p=1)を durationMs まで保持しているので、その上に
-    // SVG をフェードインさせるとちらつかずに手渡せる(書いてる途中で完成画像を出さない)。
-    reveals.push(
-      svg.animate(
-        [{ opacity: 0 }, { opacity: 1 }],
-        { delay: climaxAt, duration: 260, easing: 'ease-out', fill: 'backwards' },
-      ),
-    );
-
-    reveal(writeStartMs, climaxAt);
+    revealCtrl = createRevealTimeline(revealEls, {
+      writeStartMs,
+      climaxAtMs: climaxAt,
+      seed,
+      n,
+      onFoilReady: () => stageInteractive?.start(),
+    });
   }
 }
 
 function generate(rawName: string, withCeremony: boolean = true): void {
   const name = normalizeName(rawName);
   if (!name) {
+    inputMotion?.shake();
     input.focus();
     return;
+  }
+  if (withCeremony) {
+    primaryBtnMotion?.pulseSubmit();
   }
   const params = generateKamon(name);
   state = { name, params, monName: kamonName(params), inverted: state?.inverted ?? false };
@@ -400,10 +283,14 @@ form.addEventListener('submit', (e) => {
 saveBtn.addEventListener('click', () => {
   const svg = container.querySelector('svg');
   if (!svg || !state) return;
-  exportPng(svg, `kamon-${state.name}.png`).catch((err) => {
-    console.error(err);
-    alert('画像の保存に失敗しました。');
-  });
+  exportPng(svg, `kamon-${state.name}.png`)
+    .then(() => {
+      showToast(toastEl, '紋様を保存しました');
+    })
+    .catch((err) => {
+      console.error(err);
+      showToast(toastEl, '画像の保存に失敗しました');
+    });
 });
 
 shareBtn.addEventListener('click', () => {
@@ -414,19 +301,43 @@ shareBtn.addEventListener('click', () => {
   intent.searchParams.set('text', text);
   intent.searchParams.set('url', url.toString());
   window.open(intent, '_blank', 'noopener');
+  showToast(toastEl, 'Xの共有画面を開きました');
 });
 
 invertBtn.addEventListener('click', () => {
   if (!state) return;
+  ++drawSeq; // 待機中の非同期ゲートがあれば無効化
+  ceremony?.cancel();
+  ceremony = null;
+  ink?.cancel();
+  ink = null;
+  revealCtrl?.kill();
+  revealCtrl = null;
+  invertCtrl?.cancel();
+  invertCtrl = null;
+  stageInteractive?.stop();
+
   state.inverted = !state.inverted;
   invertBtn.setAttribute('aria-pressed', String(state.inverted));
-  void draw(false);
-  if (!reducedMotion()) {
-    container.querySelector('svg')?.animate([{ opacity: 0.35 }, { opacity: 1 }], {
-      duration: 260,
-      easing: 'ease-out',
-    });
-  }
+  const current = state;
+  invertCtrl = playInvertFlip(
+    container,
+    stageRingEl,
+    () => {
+      const plan = buildPlan(current.params);
+      const svg = renderKamon(plan, colors(current.inverted));
+      container.replaceChildren(svg);
+      setTexts();
+      result.hidden = false;
+      revealed = true;
+      resetRevealVisuals(revealEls);
+    },
+    () => {
+      invertCtrl = null;
+      stageInteractive?.start();
+      stageInteractive?.sweepFoil();
+    },
+  );
 });
 
 /* デバッグギャラリー: ?debug=gallery で多数のシードを一覧表示(M3の目視レビュー用) */
@@ -526,8 +437,27 @@ if (query.get('debug') === 'ink') {
 } else if (query.get('debug') === 'gallery') {
   renderGallery();
 } else {
-  scheduleWarm();
+  inputMotion = setupInputMotion(input, inputWrap, inputLineActive);
+  primaryBtnMotion = setupMagneticPrimaryButton(generateBtn);
+  setupActionButtons([saveBtn, shareBtn, invertBtn]);
+  stageInteractive = createStageInteractive(frame, stageRingEl, shineEl);
+
   const initial = query.get('n');
+  playPageEntrance(
+    {
+      ambientSvg,
+      emblem: emblemEl,
+      rite: riteEl,
+      title: titleEl,
+      headerRule: headerRuleEl,
+      lead: leadEl,
+      inputWrap,
+      generateBtn,
+      footer: footerEl,
+    },
+    { instant: Boolean(initial) },
+  );
+  scheduleWarm();
   if (initial) {
     input.value = initial;
     generate(initial, false);

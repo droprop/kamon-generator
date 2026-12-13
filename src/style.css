@@ -138,12 +138,19 @@ main {
 }
 
 h1 {
+  display: inline-flex;
+  justify-content: center;
+  gap: 0.42em;
   font-size: 2.1rem;
   font-weight: 600;
-  letter-spacing: 0.45em;
-  text-indent: 0.45em; /* letter-spacing の右端ぶんを相殺して光学的に中央へ */
+  letter-spacing: 0;
+  text-indent: 0;
   margin: 0 0 0.8rem;
   color: var(--text);
+}
+
+h1 .char {
+  display: inline-block;
 }
 
 .lead {
@@ -157,8 +164,7 @@ header {
 }
 
 /* 筆の一条(両端が細る斬撃形)の罫 */
-header::after {
-  content: '';
+.header-rule {
   display: block;
   width: 11rem;
   height: 5px;
@@ -166,6 +172,7 @@ header::after {
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 6' preserveAspectRatio='none'%3E%3Cpath d='M0 3 Q100 0 200 3 Q100 6 0 3 Z' fill='%23211c14'/%3E%3C/svg%3E")
     center / 100% 100% no-repeat;
   opacity: 0.45;
+  transform-origin: center;
 }
 
 /* ---------- 入力 ---------- */
@@ -179,10 +186,40 @@ form {
   margin-bottom: clamp(2.2rem, 5.5vh, 3.6rem);
 }
 
-#name-input {
+.input-wrap {
+  position: relative;
   width: 100%;
   max-width: 23rem;
-  padding: 0.65rem 0.2rem 0.8rem;
+}
+
+.input-corner {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-color: rgba(143, 117, 54, 0.72);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.input-corner.tl {
+  top: 2px;
+  left: 0;
+  border-top: 1px solid;
+  border-left: 1px solid;
+  transform: translate(-4px, -4px);
+}
+
+.input-corner.br {
+  bottom: 6px;
+  right: 0;
+  border-bottom: 1px solid;
+  border-right: 1px solid;
+  transform: translate(4px, 4px);
+}
+
+#name-input {
+  width: 100%;
+  padding: 0.65rem 0.6rem 0.8rem;
   font: inherit;
   font-size: 1.08rem;
   text-align: center;
@@ -191,16 +228,28 @@ form {
   border-radius: 0;
   outline: none;
   caret-color: var(--shu);
-  /* 下線も筆の一条で引く */
-  background: transparent
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 4' preserveAspectRatio='none'%3E%3Cpath d='M0 2 Q180 0 360 2 Q180 4 0 2 Z' fill='%23211c14' fill-opacity='0.45'/%3E%3C/svg%3E")
-    center bottom / 100% 3px no-repeat;
-  transition: box-shadow 0.25s;
+  background: transparent;
 }
 
-#name-input:focus {
+.input-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  pointer-events: none;
+  background: center / 100% 100% no-repeat;
+}
+
+.input-line.base {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 4' preserveAspectRatio='none'%3E%3Cpath d='M0 2 Q180 0 360 2 Q180 4 0 2 Z' fill='%23211c14' fill-opacity='0.42'/%3E%3C/svg%3E");
+}
+
+.input-line.active {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 4' preserveAspectRatio='none'%3E%3Cpath d='M0 2 Q180 0 360 2 Q180 4 0 2 Z' fill='%238f7536'/%3E%3C/svg%3E");
-  box-shadow: 0 14px 22px -16px rgba(143, 117, 54, 0.6);
+  transform: scaleX(0);
+  transform-origin: center;
+  opacity: 0;
 }
 
 #name-input::placeholder {
@@ -219,6 +268,8 @@ button {
 }
 
 #generate-btn {
+  position: relative;
+  overflow: hidden;
   font-size: 1rem;
   font-weight: 600;
   letter-spacing: 0.4em;
@@ -233,17 +284,45 @@ button {
   );
   /* clip-path は box-shadow ごと切り抜くため、外影は drop-shadow で落とす */
   filter: drop-shadow(0 10px 16px rgba(153, 41, 29, 0.4));
-  transition: transform 0.18s ease, filter 0.18s ease;
+  /* transform は GSAP が駆動するため CSS transition から除外する */
+  transition: filter 0.2s ease;
 }
 
 #generate-btn:hover {
-  transform: translateY(-1px);
   filter: brightness(1.07) drop-shadow(0 13px 20px rgba(153, 41, 29, 0.45));
 }
 
 #generate-btn:active {
-  transform: translateY(0) scale(0.97);
   filter: brightness(0.96) drop-shadow(0 8px 12px rgba(153, 41, 29, 0.4));
+}
+
+.btn-label {
+  position: relative;
+  z-index: 2;
+  display: inline-block;
+}
+
+.btn-glint {
+  position: absolute;
+  inset: -30% -20%;
+  background: linear-gradient(
+    108deg,
+    rgba(255, 250, 235, 0) 34%,
+    rgba(255, 244, 210, 0.48) 50%,
+    rgba(255, 250, 235, 0) 66%
+  );
+  transform: translateX(-140%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.btn-flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at center, rgba(255, 248, 224, 0.85), rgba(255, 235, 190, 0.2) 70%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 3;
 }
 
 .actions {
@@ -255,9 +334,15 @@ button {
 }
 
 .actions button {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
   font-size: 0.82rem;
   letter-spacing: 0.14em;
-  text-indent: 0.14em;
+  text-indent: 0;
   padding: 0.5rem 1.3rem;
   color: var(--text);
   background: rgba(255, 255, 255, 0.25);
@@ -269,28 +354,69 @@ button {
   transition: border-color 0.2s, background-color 0.2s, color 0.2s;
 }
 
+.action-fill {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(120deg, rgba(143, 117, 54, 0.2), rgba(143, 117, 54, 0.08));
+  transform: scaleX(0);
+  transform-origin: left center;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.btn-icon {
+  width: 0.92rem;
+  height: 0.92rem;
+  flex: none;
+  position: relative;
+  z-index: 1;
+  opacity: 0.85;
+}
+
+.btn-text {
+  position: relative;
+  z-index: 1;
+}
+
 .actions button:hover {
   border-color: var(--kin);
   background: rgba(143, 117, 54, 0.1);
 }
 
 .actions button[aria-pressed='true'] {
+  background: var(--sumi);
+  border-color: var(--sumi);
+  color: var(--washi);
+}
+
+.actions button[aria-pressed='true']:hover {
+  background: #2f281d;
   border-color: var(--kin);
-  color: var(--kin);
+}
+
+.actions button[aria-pressed='true'] .action-fill {
+  background: linear-gradient(120deg, rgba(251, 248, 238, 0.16), rgba(251, 248, 238, 0.06));
 }
 
 /* ---------- 紋場(重ねた白い紙) ---------- */
+
+#result {
+  overflow: visible;
+}
 
 .stage {
   position: relative;
   width: fit-content;
   margin: 0 auto;
+  perspective: 950px;
 }
 
 .frame {
   position: relative;
   /* 低いモニタでは紋場も縮め、入力欄から紋までが一画面に収まるようにする */
   width: min(74vw, 19.5rem, 48vh);
+  transform-style: preserve-3d;
+  cursor: pointer;
   /* 横になぞる指は箔押しの光へ、縦のスワイプはページのスクロールへ渡す */
   touch-action: pan-y;
 }
@@ -301,6 +427,7 @@ button {
   inset: -8%;
   color: var(--kin);
   pointer-events: none;
+  transform-origin: 50% 50%;
 }
 
 #kamon-container {
@@ -308,6 +435,7 @@ button {
   aspect-ratio: 1;
   border-radius: 50%;
   overflow: hidden;
+  transform-style: preserve-3d;
   box-shadow:
     0 22px 50px -16px rgba(92, 72, 38, 0.42),
     0 4px 14px rgba(92, 72, 38, 0.18),
@@ -362,6 +490,11 @@ button {
   border: 1px solid rgba(143, 117, 54, 0.85);
   opacity: 0;
   pointer-events: none;
+}
+
+.shockwave-outer {
+  inset: -22px;
+  border-color: rgba(33, 28, 20, 0.32);
 }
 
 /* 打ち込みの瞬間に弾ける墨の集中線 */
@@ -435,11 +568,6 @@ button {
   transform: translateX(-130%);
 }
 
-/* 追従中だけ遷移を効かせる(一閃の最中に効かせると光が逆走して見える) */
-.shine.foil {
-  transition: transform 0.26s ease-out, opacity 0.4s ease-out;
-}
-
 /* ---------- 紋帳の記載(縦書きの銘と落款) ---------- */
 
 .registry {
@@ -466,6 +594,21 @@ button {
 
 #kamon-name span {
   display: inline-block;
+}
+
+.seal-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.seal-ring {
+  position: absolute;
+  inset: -6px;
+  border-radius: 6px;
+  border: 1.5px solid rgba(188, 66, 50, 0.65);
+  opacity: 0;
+  pointer-events: none;
 }
 
 .seal {
@@ -563,13 +706,46 @@ footer p {
   margin: 0;
 }
 
+/* ---------- トースト通知 ---------- */
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: max(1.5rem, env(safe-area-inset-bottom, 1.5rem));
+  transform: translateX(-50%);
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.58rem 1.25rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.14em;
+  color: var(--washi);
+  background: rgba(33, 28, 20, 0.92);
+  clip-path: polygon(
+    9px 0, 100% 0, 100% calc(100% - 9px),
+    calc(100% - 9px) 100%, 0 100%, 0 9px
+  );
+  filter: drop-shadow(0 10px 22px rgba(33, 28, 20, 0.35));
+  opacity: 0;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.toast::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--shu);
+  flex: none;
+}
+
 /* ---------- 動きを抑える設定 ---------- */
 
 @media (prefers-reduced-motion: reduce) {
-  #generate-btn,
-  #generate-btn:hover,
-  #generate-btn:active {
-    transform: none;
+  .frame {
+    cursor: default;
   }
 }
 
