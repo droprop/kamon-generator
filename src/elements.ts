@@ -28,7 +28,10 @@ export interface ElementSpec {
   nameJa: string;
   subtitleJa: string;
   accentHex: string;
+  nightAccentHex: string;
   flashHex: string;
+  nightBgTopHex: string;
+  nightBgBotHex: string;
   burstColors: [string, string];
   particleColors: [string, string, string, string];
   primaryRgb: Rgb01;
@@ -49,7 +52,10 @@ export const ELEMENTS: Record<ElementId, ElementSpec> = {
     nameJa: '炎',
     subtitleJa: '紅蓮の気配',
     accentHex: '#c03922',
+    nightAccentHex: '#ff6b3d',
     flashHex: '#ffb552',
+    nightBgTopHex: '#1e0b0a',
+    nightBgBotHex: '#070304',
     burstColors: ['#e02b14', '#ff8c24'],
     particleColors: ['#e02b14', '#ff6e1a', '#ffbe3b', '#fff0b8'],
     primaryRgb: [0.92, 0.16, 0.05],
@@ -68,7 +74,10 @@ export const ELEMENTS: Record<ElementId, ElementSpec> = {
     nameJa: '雷',
     subtitleJa: '紫電の気配',
     accentHex: '#554096',
+    nightAccentHex: '#b494ff',
     flashHex: '#ffe875',
+    nightBgTopHex: '#151028',
+    nightBgBotHex: '#05040b',
     burstColors: ['#5a2ec2', '#f2bd1d'],
     particleColors: ['#4a24a8', '#8354e8', '#ffcf26', '#fff8cc'],
     primaryRgb: [0.28, 0.14, 0.72],
@@ -87,7 +96,10 @@ export const ELEMENTS: Record<ElementId, ElementSpec> = {
     nameJa: '水',
     subtitleJa: '蒼海の気配',
     accentHex: '#235c8f',
+    nightAccentHex: '#52c4ff',
     flashHex: '#7be3ff',
+    nightBgTopHex: '#0d203c',
+    nightBgBotHex: '#020812',
     burstColors: ['#104296', '#21a0b8'],
     particleColors: ['#103b82', '#177da8', '#48bfe3', '#d8f6ff'],
     primaryRgb: [0.06, 0.28, 0.72],
@@ -106,7 +118,10 @@ export const ELEMENTS: Record<ElementId, ElementSpec> = {
     nameJa: '風',
     subtitleJa: '翠風の気配',
     accentHex: '#2c6f59',
+    nightAccentHex: '#e5b85c',
     flashHex: '#b8f0a8',
+    nightBgTopHex: '#101d19',
+    nightBgBotHex: '#040807',
     burstColors: ['#166e50', '#96ad36'],
     particleColors: ['#105c43', '#2a946b', '#a8bf3a', '#f2e89d'],
     primaryRgb: [0.06, 0.5, 0.36],
@@ -125,7 +140,10 @@ export const ELEMENTS: Record<ElementId, ElementSpec> = {
     nameJa: '花',
     subtitleJa: '花霞の気配',
     accentHex: '#b84660',
+    nightAccentHex: '#ff8cb0',
     flashHex: '#ffbdd0',
+    nightBgTopHex: '#220f17',
+    nightBgBotHex: '#070306',
     burstColors: ['#c22755', '#e8a256'],
     particleColors: ['#b51d49', '#eb4d79', '#ff9ab5', '#f2cb6e'],
     primaryRgb: [0.82, 0.14, 0.36],

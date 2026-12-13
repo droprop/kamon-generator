@@ -56,6 +56,18 @@
     <!-- Layer 1: 背面フルサイズ WebGL2 2D 流体エフェクト(pointer-events: none) -->
     <canvas id="fluid-canvas" class="fluid-canvas" aria-hidden="true"></canvas>
 
+    <!-- 最小トグル: 舞台（和紙 / 漆黒）＆ 和音サウンド -->
+    <div class="stage-toggles" aria-label="演出設定">
+      <button type="button" id="atmosphere-btn" class="toggle-pill" aria-pressed="false" title="昼(和紙)と夜(漆黒)の舞台を切り替える">
+        <span class="toggle-dot" aria-hidden="true"></span>
+        <span class="toggle-text">漆黒</span>
+      </button>
+      <button type="button" id="audio-btn" class="toggle-pill" aria-pressed="false" title="筆音・琴・太鼓・鈴の和音演出を切り替える">
+        <span class="toggle-icon" aria-hidden="true">🔇</span>
+        <span class="toggle-text">和音</span>
+      </button>
+    </div>
+
     <!-- 環境光: 紋の作図を思わせるコンパス円がゆっくりと巡る -->
     <div class="ambient" aria-hidden="true">
       <svg viewBox="0 0 1000 1000">
@@ -111,6 +123,7 @@
       <section id="result" hidden>
         <div class="stage">
           <div class="frame" id="kamon-frame">
+            <div class="stage-aura" aria-hidden="true"></div>
             <!-- 結界の目盛環 -->
             <svg id="stage-ring" class="stage-ring" viewBox="0 0 200 200" aria-hidden="true">
               <circle cx="100" cy="100" r="99" fill="none" stroke="currentColor" stroke-width="0.5" opacity="0.55" />
@@ -143,6 +156,15 @@
               <path d="M4.5 18.5h15" />
             </svg>
             <span class="btn-text">PNG保存</span>
+          </button>
+          <button type="button" id="save-poster-btn" title="流体・銘・朱印入りの額装アートPNG(1600×1000)を保存">
+            <span class="action-fill" aria-hidden="true"></span>
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3.5" y="5" width="17" height="14" rx="1.5" />
+              <circle cx="10.5" cy="12" r="3" />
+              <path d="M16.5 9v6" />
+            </svg>
+            <span class="btn-text">額装PNG</span>
           </button>
           <button type="button" id="save-svg-btn" title="純粋な家紋ベクターSVGを保存">
             <span class="action-fill" aria-hidden="true"></span>

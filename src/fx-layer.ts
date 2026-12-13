@@ -34,6 +34,7 @@ interface Particle {
   turbFreq: number;
   turbPhase: number;
   isDiamond: boolean;
+  additive: boolean;
 }
 
 interface Ripple {
@@ -47,6 +48,7 @@ interface Ripple {
   lineWidth: number;
   alpha: number;
   color: string;
+  additive: boolean;
 }
 
 function clamp(v: number, min: number, max: number): number {
@@ -179,6 +181,7 @@ export class FXLayer {
         turbFreq: rand(2.8, 6.2),
         turbPhase: rand(0, Math.PI * 2),
         isDiamond: false,
+        additive: true,
       });
       return;
     }
@@ -209,6 +212,7 @@ export class FXLayer {
         turbFreq: rand(1.8, 4.0),
         turbPhase: rand(0, Math.PI * 2),
         isDiamond: false,
+        additive: !isBubble,
       });
       return;
     }
@@ -239,6 +243,7 @@ export class FXLayer {
         turbFreq: rand(1.8, 4.0),
         turbPhase: rand(0, Math.PI * 2),
         isDiamond: Math.random() < 0.52,
+        additive: isSpark,
       });
       return;
     }
@@ -269,6 +274,7 @@ export class FXLayer {
         turbFreq: rand(1.6, 3.8),
         turbPhase: rand(0, Math.PI * 2),
         isDiamond: Math.random() < 0.52,
+        additive: !isFleck,
       });
       return;
     }
@@ -299,6 +305,7 @@ export class FXLayer {
       turbFreq: rand(1.6, 3.8),
       turbPhase: rand(0, Math.PI * 2),
       isDiamond: Math.random() < 0.52,
+      additive: !isFleck,
     });
   }
 
@@ -338,7 +345,9 @@ export class FXLayer {
     radiusPx: number,
     samplePoints: SamplePoint[],
     element: ElementSpec,
+    opts?: { isNight?: boolean },
   ): void {
+    const isNight = Boolean(opts?.isNight);
     const safeCx = Number.isFinite(cx) ? cx : this.width * 0.5;
     const safeCy = Number.isFinite(cy) ? cy : this.height * 0.5;
     const safeRadius =
@@ -408,7 +417,7 @@ export class FXLayer {
       );
     }
 
-    // 広がる二重波紋リング（和紙地でも映える属性アクセント色）
+    // 広がる二重波紋リング（和紙では属性アクセント、漆黒夜では夜用発光色で描写）
     this.pushRipple({
       x: safeCx,
       y: safeCy,
@@ -418,8 +427,9 @@ export class FXLayer {
       age: 0,
       life: 0.92,
       lineWidth: 2.5,
-      alpha: 0.48,
-      color: element.accentHex,
+      alpha: isNight ? 0.62 : 0.48,
+      color: isNight ? element.nightAccentHex : element.accentHex,
+      additive: true,
     });
 
     this.pushRipple({
@@ -431,8 +441,9 @@ export class FXLayer {
       age: 0,
       life: 1.22,
       lineWidth: 1.5,
-      alpha: 0.36,
-      color: element.burstColors[1] || element.accentHex,
+      alpha: isNight ? 0.46 : 0.36,
+      color: isNight ? element.flashHex : (element.burstColors[1] || element.accentHex),
+      additive: true,
     });
   }
 
@@ -640,7 +651,7 @@ export class FXLayer {
     ctx.restore();
   }
 
-  private drawRipple(ctx: CanvasRenderingContext2D, r: Ripple): void {
+  private drawRipple(ctx: CanvasRenderingContext2D, r: Ripple, isNight: boolean): void {
     const progress = clamp(r.age / r.life, 0, 1);
     const alpha = clamp(r.alpha * Math.pow(1 - progress, 1.8), 0, 1);
     if (alpha <= 0.005 || !Number.isFinite(r.r) || r.r <= 0.5) return;
@@ -648,6 +659,13 @@ export class FXLayer {
     ctx.save();
     ctx.strokeStyle = r.color;
     ctx.lineCap = 'round';
+    if (isNight && r.additive) {
+      ctx.globalAlpha = alpha * 0.28;
+      ctx.lineWidth = r.lineWidth * (1 + progress * 1.4) * 2.4;
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.globalAlpha = alpha;
     ctx.lineWidth = Math.max(0.6, r.lineWidth * (1 - progress * 0.45));
     ctx.beginPath();
@@ -656,21 +674,46 @@ export class FXLayer {
     ctx.restore();
   }
 
-  render(timeSec: number): void {
+  render(timeSec: number, opts?: { isNight?: boolean }): void {
     if (!this.ctx) return;
+    const isNight = Boolean(opts?.isNight);
     const safeTime = Number.isFinite(timeSec) ? timeSec : 0;
     const ctx = this.ctx;
 
     ctx.save();
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.width, this.height);
-    ctx.globalCompositeOperation = 'source-over';
 
+    // Pass 1: 通常ブレンド（和紙全般、漆黒モード時の非発光箔片・気泡）
+    ctx.globalCompositeOperation = 'source-over';
     for (let i = 0; i < this.ripples.length; i++) {
-      this.drawRipple(ctx, this.ripples[i]);
+      const r = this.ripples[i];
+      if (!isNight || !r.additive) {
+        this.drawRipple(ctx, r, isNight);
+      }
     }
     for (let i = 0; i < this.particles.length; i++) {
-      this.drawParticle(ctx, this.particles[i], safeTime);
+      const p = this.particles[i];
+      if (!isNight || !p.additive) {
+        this.drawParticle(ctx, p, safeTime);
+      }
+    }
+
+    // Pass 2: 漆黒(夜)モード時の加算発光ブレンド（火花・星芒・波紋ハロー）
+    if (isNight) {
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < this.ripples.length; i++) {
+        const r = this.ripples[i];
+        if (r.additive) {
+          this.drawRipple(ctx, r, true);
+        }
+      }
+      for (let i = 0; i < this.particles.length; i++) {
+        const p = this.particles[i];
+        if (p.additive) {
+          this.drawParticle(ctx, p, safeTime);
+        }
+      }
     }
 
     ctx.restore();

@@ -7,6 +7,7 @@ import {
   type AuraState,
 } from '../src/fluid';
 import { FXLayer } from '../src/fx-layer';
+import { WaAudio } from '../src/wa-audio';
 import { buildKamon } from '../src/kamon-engine';
 import { generateKamon } from '../src/params';
 
@@ -24,7 +25,10 @@ describe('ELEMENTS & MOTIF_ELEMENT', () => {
       expect(e.nameJa.length).toBeGreaterThan(0);
       expect(e.subtitleJa.length).toBeGreaterThan(0);
       expect(e.accentHex).toMatch(/^#[0-9a-fA-F]{6}$/);
+      expect(e.nightAccentHex).toMatch(/^#[0-9a-fA-F]{6}$/);
       expect(e.flashHex).toMatch(/^#[0-9a-fA-F]{6}$/);
+      expect(e.nightBgTopHex).toMatch(/^#[0-9a-fA-F]{6}$/);
+      expect(e.nightBgBotHex).toMatch(/^#[0-9a-fA-F]{6}$/);
       expect(e.modeIndex).toBe(expectedElements.indexOf(id));
       expect(e.burstColors).toHaveLength(2);
       expect(e.particleColors).toHaveLength(4);
@@ -193,6 +197,13 @@ describe('FluidSimulation', () => {
         highlightRgb: elem.highlightRgb,
         bloomIntensity: elem.bloomIntensity,
         opacityGain: elem.opacityGain,
+        nightMode: false,
+      });
+      sim.render(0.66, {
+        highlightRgb: elem.highlightRgb,
+        bloomIntensity: elem.bloomIntensity,
+        opacityGain: elem.opacityGain,
+        nightMode: true,
       });
       sim.clear();
     }
@@ -284,5 +295,73 @@ describe('FXLayer', () => {
     expect(clearRect).toHaveBeenCalled();
     expect(stroke).toHaveBeenCalled();
     expect(fill).toHaveBeenCalled();
+  });
+
+  it('昼(和紙) / 夜(漆黒) 両モードで二層合成レンダリング(source-over / lighter)が破綻しない', () => {
+    const ops: string[] = [];
+    const ctx = {
+      clearRect: () => {},
+      stroke: () => {},
+      fill: () => {},
+      fillStyle: '',
+      strokeStyle: '',
+      globalAlpha: 1,
+      set globalCompositeOperation(v: string) {
+        ops.push(v);
+      },
+      lineWidth: 1,
+      lineCap: 'butt',
+      lineJoin: 'miter',
+      save: () => {},
+      restore: () => {},
+      setTransform: () => {},
+      translate: () => {},
+      rotate: () => {},
+      scale: () => {},
+      beginPath: () => {},
+      moveTo: () => {},
+      lineTo: () => {},
+      quadraticCurveTo: () => {},
+      arc: () => {},
+      rect: () => {},
+      closePath: () => {},
+    };
+    const canvas = {
+      width: 1280,
+      height: 800,
+      clientWidth: 1280,
+      clientHeight: 800,
+      getContext: (type: string) => (type === '2d' ? ctx : null),
+    } as unknown as HTMLCanvasElement;
+
+    const fx = new FXLayer(canvas);
+    fx.triggerBurst(640, 400, 140, [], ELEMENTS.wind, { isNight: false });
+    fx.step(0.04);
+    fx.render(1.0, { isNight: false });
+    expect(ops).toContain('source-over');
+    expect(ops).not.toContain('lighter');
+
+    ops.length = 0;
+    fx.triggerBurst(640, 400, 140, [], ELEMENTS.fire, { isNight: true });
+    fx.step(0.04);
+    fx.render(1.2, { isNight: true });
+    expect(ops).toContain('source-over');
+    expect(ops).toContain('lighter');
+  });
+});
+
+describe('WaAudio', () => {
+  it('AudioContext 非存在環境でも例外を投げず安全に無効状態へフォールバックする', async () => {
+    const audio = new WaAudio();
+    expect(audio.enabled).toBe(false);
+    expect(audio.isReady()).toBe(false);
+    expect(await audio.toggle()).toBe(false);
+    expect(audio.isReady()).toBe(false);
+
+    audio.playClickTick();
+    audio.playBrushSweep(0.7, 0.4);
+    audio.playCrestChime('fire', 5);
+    audio.disable();
+    audio.dispose();
   });
 });

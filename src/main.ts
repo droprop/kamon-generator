@@ -14,7 +14,8 @@ import {
   type AuraState,
 } from './fluid';
 import { FXLayer } from './fx-layer';
-import { exportPng, exportSvg } from './export';
+import { WaAudio } from './wa-audio';
+import { exportPng, exportPosterPng, exportSvg } from './export';
 import {
   createStageInteractive,
   playInvertFlip,
@@ -32,6 +33,8 @@ import {
 
 const fluidCanvas = document.getElementById('fluid-canvas') as HTMLCanvasElement;
 const fxCanvas = document.getElementById('fx-canvas') as HTMLCanvasElement;
+const atmosphereBtn = document.getElementById('atmosphere-btn') as HTMLButtonElement;
+const audioBtn = document.getElementById('audio-btn') as HTMLButtonElement;
 const ambientSvg = document.querySelector<SVGSVGElement>('.ambient svg');
 const emblemEl = document.querySelector('header .emblem') as HTMLElement;
 const riteEl = document.querySelector('header .rite') as HTMLElement;
@@ -60,11 +63,13 @@ const sealRingEl = document.getElementById('seal-ring') as HTMLElement;
 const metaEl = document.getElementById('kamon-meta') as HTMLElement;
 const storyEl = document.getElementById('kamon-story') as HTMLElement;
 const saveBtn = document.getElementById('save-btn') as HTMLButtonElement;
+const savePosterBtn = document.getElementById('save-poster-btn') as HTMLButtonElement;
 const saveSvgBtn = document.getElementById('save-svg-btn') as HTMLButtonElement;
 const shareBtn = document.getElementById('share-btn') as HTMLButtonElement;
 const invertBtn = document.getElementById('invert-btn') as HTMLButtonElement;
 const footerEl = document.querySelector('main footer') as HTMLElement;
 const toastEl = document.getElementById('toast') as HTMLElement;
+const themeColorMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
 
 interface State {
   name: string;
@@ -74,6 +79,8 @@ interface State {
   inverted: boolean;
 }
 
+const waAudio = new WaAudio();
+let isNight = false;
 let state: State | null = null;
 let fluid: FluidSimulation | null = null;
 let fxLayer: FXLayer | null = null;
@@ -103,11 +110,30 @@ const revealEls: RevealElements = {
   sealRingEl,
   metaEl,
   storyEl,
-  actionButtons: [saveBtn, saveSvgBtn, shareBtn, invertBtn],
+  actionButtons: [saveBtn, savePosterBtn, saveSvgBtn, shareBtn, invertBtn],
 };
 
-/** 画面プレビュー用配色（通常は背面流体を和紙ベール越しに透かす） */
-function previewColors(inverted: boolean): KamonRenderColors {
+/** 画面プレビュー用配色（昼は和紙×墨、夜は漆黒硝子×金箔調、反転時は互いに入れ替え） */
+function previewColors(inverted: boolean, night: boolean): KamonRenderColors {
+  if (night) {
+    return inverted
+      ? {
+          ink: '#211c14',
+          stroke: '#211c14',
+          paper: '#fbf8ee',
+          solidBg: true,
+          guideStroke: '#8f7536',
+          guideAccent: '#bc4232',
+        }
+      : {
+          ink: '#f5ebd4',
+          stroke: '#ffe7a8',
+          paper: '#16131d',
+          solidBg: false,
+          guideStroke: '#e5b85c',
+          guideAccent: '#ff7e66',
+        };
+  }
   return inverted
     ? {
         ink: '#fbf8ee',
@@ -128,17 +154,39 @@ function previewColors(inverted: boolean): KamonRenderColors {
 }
 
 /** 純粋 PNG 書き出し用配色（常に不透明の単体紋として保存） */
-function purePngColors(inverted: boolean): KamonRenderColors {
+function purePngColors(inverted: boolean, night: boolean): KamonRenderColors {
+  if (night) {
+    return inverted
+      ? { ink: '#211c14', stroke: '#211c14', paper: '#fbf8ee', solidBg: true }
+      : { ink: '#f5ebd4', stroke: '#ffe7a8', paper: '#16131d', solidBg: true };
+  }
   return inverted
     ? { ink: '#fbf8ee', stroke: '#fbf8ee', paper: '#211c14', solidBg: true }
     : { ink: '#211c14', stroke: '#211c14', paper: '#fbf8ee', solidBg: true };
 }
 
-/** 純粋 SVG 書き出し用配色（通常は背景なしの純粋ベクター、反転時は墨円盤付き） */
-function pureSvgColors(inverted: boolean): KamonRenderColors {
+/** 純粋 SVG 書き出し用配色（昼通常時は背景なしの純粋ベクター、漆黒/反転時は対応背景付き） */
+function pureSvgColors(inverted: boolean, night: boolean): KamonRenderColors {
+  if (night) {
+    return inverted
+      ? { ink: '#211c14', stroke: '#211c14', paper: '#fbf8ee', solidBg: true }
+      : { ink: '#f5ebd4', stroke: '#ffe7a8', paper: '#16131d', solidBg: true };
+  }
   return inverted
     ? { ink: '#fbf8ee', stroke: '#fbf8ee', paper: '#211c14', solidBg: true }
     : { ink: '#211c14', stroke: '#211c14', paper: '#fbf8ee', solidBg: false };
+}
+
+/** 額装アートPNG 書き出し用SVG配色（背景円盤はCanvas2D側で合成するため背景矩形なし） */
+function posterSvgColors(inverted: boolean, night: boolean): KamonRenderColors {
+  if (night) {
+    return inverted
+      ? { ink: '#211c14', stroke: '#211c14', paper: '#fbf8ee', solidBg: false }
+      : { ink: '#f5ebd4', stroke: '#ffe7a8', paper: '#16131d', solidBg: false };
+  }
+  return inverted
+    ? { ink: '#fbf8ee', stroke: '#fbf8ee', paper: '#211c14', solidBg: false }
+    : { ink: '#211c14', stroke: '#211c14', paper: '#f8f3e7', solidBg: false };
 }
 
 function clampVal(v: number, min: number, max: number): number {
@@ -164,14 +212,33 @@ function setAwakenedState(awakened: boolean): void {
   container.classList.toggle('is-awakened', awakened);
 }
 
+/** 昼（和紙）と夜（漆黒）の舞台クラス・トグル表示・属性背景変数を同期する */
+function applyAtmosphereTheme(): void {
+  document.documentElement.classList.toggle('is-night', isNight);
+  document.body.classList.toggle('is-night', isNight);
+  atmosphereBtn.setAttribute('aria-pressed', String(isNight));
+  atmosphereBtn.title = isNight
+    ? '昼（和紙）の舞台へ切り替える'
+    : '夜（漆黒）の舞台へ切り替える';
+  if (themeColorMeta) {
+    themeColorMeta.content = isNight ? (state?.element.nightBgTopHex ?? '#17141d') : '#f1ead8';
+  }
+}
+
 /** 紋の銘・属性バッジ・読み・紋籍・由来と属性テーマ色をUIへ反映する */
 function setTexts(): void {
   if (!state) return;
   const { name, params, element, generated } = state;
-  document.documentElement.style.setProperty('--elem-accent', element.accentHex);
+  const activeAccent = isNight ? element.nightAccentHex : element.accentHex;
+  document.documentElement.style.setProperty('--elem-accent', activeAccent);
   document.documentElement.style.setProperty('--elem-flash', element.flashHex);
-  result.style.setProperty('--elem-accent', element.accentHex);
+  document.documentElement.style.setProperty('--night-top', element.nightBgTopHex);
+  document.documentElement.style.setProperty('--night-bot', element.nightBgBotHex);
+  result.style.setProperty('--elem-accent', activeAccent);
   result.style.setProperty('--elem-flash', element.flashHex);
+  if (themeColorMeta && isNight) {
+    themeColorMeta.content = element.nightBgTopHex;
+  }
 
   ownerEl.textContent = `「${name}」の紋`;
   elementBadgeEl.textContent = `属性 ${element.nameJa} ・ ${element.subtitleJa}`;
@@ -192,7 +259,7 @@ function setTexts(): void {
 
 /** プレビュー用クリーン SVG を描画してステージへ差し込む */
 function renderPreviewStage(current: State): SVGSVGElement {
-  const colors = previewColors(current.inverted);
+  const colors = previewColors(current.inverted, isNight);
   const built = buildKamon(current.params, colors);
   current.generated = built;
   const svg = createKamonSvgElement(built, colors, { includeGuides: false });
@@ -217,8 +284,19 @@ function applyElementFluidSettings(element: ElementSpec): void {
   });
 }
 
-/** montuzuri (`triggerKamonBurst`) そのままの完成後バーストを実行する */
-function fireMontsuzuriBurst(current: State): void {
+function renderCurrentFluidFrame(timeSec: number, current: State): void {
+  if (!fluid) return;
+  fluid.render(timeSec, {
+    highlightRgb: current.element.highlightRgb,
+    bloomIntensity: current.element.bloomIntensity,
+    opacityGain: current.element.opacityGain,
+    bloom: current.element.bloomIntensity > 0.005,
+    nightMode: isNight,
+  });
+}
+
+/** montuzuri (`triggerKamonBurst`) そのままの完成後バーストと和音共鳴を実行する */
+function fireMontsuzuriBurst(current: State, withChime = true): void {
   const m = getStageMetrics();
   auraReady = true;
   auraStartAtMs = performance.now() + 1100;
@@ -227,7 +305,12 @@ function fireMontsuzuriBurst(current: State): void {
     triggerMontsuzuriBurst(fluid, current.generated.samplePoints, frame, current.element);
   }
   if (fxLayer) {
-    fxLayer.triggerBurst(m.cx, m.cy, m.radiusPx, current.generated.samplePoints, current.element);
+    fxLayer.triggerBurst(m.cx, m.cy, m.radiusPx, current.generated.samplePoints, current.element, {
+      isNight,
+    });
+  }
+  if (withChime) {
+    waAudio.playCrestChime(current.element.id, current.params.symmetry);
   }
 }
 
@@ -246,7 +329,7 @@ function draw(withCeremony: boolean): void {
   setAwakenedState(false);
   applyElementFluidSettings(current.element);
 
-  const colors = previewColors(current.inverted);
+  const colors = previewColors(current.inverted, isNight);
   current.generated = buildKamon(current.params, colors);
   container.classList.toggle('is-inverted', current.inverted);
   frame.classList.toggle('is-inverted', current.inverted);
@@ -265,7 +348,7 @@ function draw(withCeremony: boolean): void {
     if (!reducedMotion()) {
       requestAnimationFrame(() => {
         if (seq === drawSeq && state) {
-          fireMontsuzuriBurst(state);
+          fireMontsuzuriBurst(state, false);
         }
       });
     }
@@ -281,10 +364,12 @@ function draw(withCeremony: boolean): void {
       const col = tipIndex % 2 === 0 ? state.element.primaryRgb : state.element.secondaryRgb;
       fluid?.splat(nx, ny, vx, vy, col[0], col[1], col[2], 0.015, 0.55);
       fxLayer?.addPointerSpark(screenX, screenY, vx * 0.5, vy * 0.5, state.element);
+      const speedNorm = clampVal(Math.hypot(vx, vy) / 480, 0.14, 0.95);
+      waAudio.playBrushSweep(speedNorm, nx);
     },
     onBurst: () => {
       if (seq !== drawSeq || !state) return;
-      fireMontsuzuriBurst(state);
+      fireMontsuzuriBurst(state, true);
     },
     onFoilReady: () => {
       if (seq === drawSeq) {
@@ -304,11 +389,12 @@ function generate(rawName: string, withCeremony = true): void {
   }
   if (withCeremony) {
     primaryBtnMotion?.pulseSubmit();
+    waAudio.playClickTick();
   }
   const params = generateKamon(name);
   const element = ELEMENTS[params.element];
   const inverted = state?.inverted ?? false;
-  const generated = buildKamon(params, previewColors(inverted));
+  const generated = buildKamon(params, previewColors(inverted, isNight));
   state = { name, params, element, generated, inverted };
 
   input.blur();
@@ -329,10 +415,48 @@ form.addEventListener('submit', (e) => {
   }
 });
 
+atmosphereBtn.addEventListener('click', () => {
+  isNight = !isNight;
+  applyAtmosphereTheme();
+  waAudio.playClickTick();
+
+  if (state && !revealCtrl) {
+    const current = state;
+    setTexts();
+    renderPreviewStage(current);
+    stageInteractive?.sweepFoil();
+    if (!reducedMotion()) {
+      fireMontsuzuriBurst(current, false);
+    }
+  } else if (state) {
+    setTexts();
+  }
+  showToast(toastEl, isNight ? '夜「漆黒」の舞台へ切り替えました' : '昼「和紙」の舞台へ切り替えました');
+});
+
+audioBtn.addEventListener('click', () => {
+  void waAudio.toggle().then((active) => {
+    audioBtn.setAttribute('aria-pressed', String(active));
+    const iconEl = audioBtn.querySelector('.toggle-icon');
+    if (iconEl) iconEl.textContent = active ? '🔊' : '🔇';
+    if (active) {
+      if (state) {
+        waAudio.playCrestChime(state.element.id, state.params.symmetry);
+      } else {
+        waAudio.playClickTick();
+      }
+      showToast(toastEl, '和音・筆音を有効にしました');
+    } else {
+      showToast(toastEl, '和音を消音にしました');
+    }
+  });
+});
+
 // 純粋な家紋単体 PNG 書き出し（背面流体・FXエフェクトと分離）
 saveBtn.addEventListener('click', () => {
   if (!state) return;
-  const colors = purePngColors(state.inverted);
+  waAudio.playClickTick();
+  const colors = purePngColors(state.inverted, isNight);
   const pureBuilt = buildKamon(state.params, colors);
   const pureSvg = createKamonSvgElement(pureBuilt, colors, { includeGuides: false });
   exportPng(pureSvg, `kamon-${state.name}.png`)
@@ -345,11 +469,43 @@ saveBtn.addEventListener('click', () => {
     });
 });
 
+// 流体・結界盤・縦書き銘・朱印入りの額装アート PNG 書き出し
+savePosterBtn.addEventListener('click', () => {
+  if (!state) return;
+  const current = state;
+  waAudio.playClickTick();
+  if (!reducedMotion()) {
+    renderCurrentFluidFrame(performance.now() / 1000, current);
+  }
+  const colors = posterSvgColors(current.inverted, isNight);
+  const pureBuilt = buildKamon(current.params, colors);
+  const pureSvg = createKamonSvgElement(pureBuilt, colors, { includeGuides: false });
+  exportPosterPng({
+    svg: pureSvg,
+    fluidCanvas: reducedMotion() ? null : fluidCanvas,
+    filename: `kamon-poster-${current.name}.png`,
+    crestName: current.generated.crestName,
+    ownerName: current.name,
+    element: current.element,
+    sealChar: [...current.name][0] ?? '紋',
+    isNight,
+    inverted: current.inverted,
+  })
+    .then(() => {
+      showToast(toastEl, '額装アートPNGを保存しました');
+    })
+    .catch((err) => {
+      console.error(err);
+      showToast(toastEl, '額装PNGの保存に失敗しました');
+    });
+});
+
 // 純粋な家紋単体 SVG 書き出し（背面流体・FXエフェクトと分離）
 saveSvgBtn.addEventListener('click', () => {
   if (!state) return;
+  waAudio.playClickTick();
   try {
-    const colors = pureSvgColors(state.inverted);
+    const colors = pureSvgColors(state.inverted, isNight);
     const pureBuilt = buildKamon(state.params, colors);
     const pureSvg = createKamonSvgElement(pureBuilt, colors, { includeGuides: false });
     exportSvg(pureSvg, `kamon-${state.name}.svg`);
@@ -362,6 +518,7 @@ saveSvgBtn.addEventListener('click', () => {
 
 shareBtn.addEventListener('click', () => {
   if (!state) return;
+  waAudio.playClickTick();
   const url = new URL(location.href);
   const text = `「${state.name}」の紋は「${state.generated.crestName}」（属性：${state.element.nameJa}）でした。 #あなたの紋`;
   const intent = new URL('https://twitter.com/intent/tweet');
@@ -373,6 +530,7 @@ shareBtn.addEventListener('click', () => {
 
 invertBtn.addEventListener('click', () => {
   if (!state) return;
+  waAudio.playClickTick();
   ++drawSeq;
   revealCtrl?.kill();
   revealCtrl = null;
@@ -401,7 +559,7 @@ invertBtn.addEventListener('click', () => {
       stageInteractive?.start();
       stageInteractive?.sweepFoil();
       if (!reducedMotion()) {
-        fireMontsuzuriBurst(current);
+        fireMontsuzuriBurst(current, false);
       }
     },
   );
@@ -448,14 +606,9 @@ function initVisualLayers(): void {
           );
         }
         fluid.step(dt, timeSec);
-        fluid.render(timeSec, {
-          highlightRgb: state.element.highlightRgb,
-          bloomIntensity: state.element.bloomIntensity,
-          opacityGain: state.element.opacityGain,
-          bloom: state.element.bloomIntensity > 0.005,
-        });
+        renderCurrentFluidFrame(timeSec, state);
         fxLayer?.step(dt);
-        fxLayer?.render(timeSec);
+        fxLayer?.render(timeSec, { isNight });
       }
     } else {
       lastFrameMs = nowMs;
@@ -475,9 +628,10 @@ function renderGallery(): void {
     '春夏秋冬', '鳴神', '龍神', '嵐山', 'さくら', '鶴亀',
   ];
   document.querySelector('main')!.style.display = 'none';
+  document.querySelector<HTMLElement>('.stage-toggles')?.setAttribute('hidden', '');
   const grid = document.createElement('div');
   grid.id = 'gallery';
-  const colors = purePngColors(false);
+  const colors = purePngColors(false, false);
 
   names.forEach((n) => {
     const params = generateKamon(n);
@@ -505,10 +659,15 @@ if (query.get('debug') === 'gallery') {
   fxCanvas.hidden = true;
   renderGallery();
 } else {
+  applyAtmosphereTheme();
   inputMotion = setupInputMotion(input, inputWrap, inputLineActive);
   primaryBtnMotion = setupMagneticPrimaryButton(generateBtn);
-  setupActionButtons([saveBtn, saveSvgBtn, shareBtn, invertBtn]);
-  stageInteractive = createStageInteractive(frame, stageRingEl, shineEl);
+  setupActionButtons([saveBtn, savePosterBtn, saveSvgBtn, shareBtn, invertBtn]);
+  stageInteractive = createStageInteractive(frame, stageRingEl, shineEl, () => {
+    if (state && !reducedMotion()) {
+      fireMontsuzuriBurst(state, true);
+    }
+  });
   initVisualLayers();
 
   const initial = query.get('n');

@@ -22,6 +22,7 @@ export interface FluidRenderOptions {
   bloomIntensity?: number;
   opacityGain?: number;
   bloom?: boolean;
+  nightMode?: boolean;
 }
 
 const MAX_SIM_VEL_TEXELS = 800.0;
@@ -248,9 +249,15 @@ in vec2 vUv;
 uniform sampler2D uTexture;
 uniform float uThreshold;
 uniform float uKnee;
+uniform float uNightMode;
 out vec4 fragColor;
 void main() {
   vec3 c = max(texture(uTexture, vUv).rgb, vec3(0.0));
+  if (uNightMode < 0.5) {
+    // 昼和紙モードでは和紙繊維下滲み用に穏やかなハローをそのまま通す
+    fragColor = vec4(c * 0.85, 1.0);
+    return;
+  }
   float br = max(c.r, max(c.g, c.b));
   float rq = clamp(br - uThreshold + uKnee, 0.0, 2.0 * uKnee);
   rq = (rq * rq) / max(4.0 * uKnee, 0.0001);
@@ -278,7 +285,7 @@ void main() {
   fragColor = vec4(max(sum, vec3(0.0)), 1.0);
 }`;
 
-// 和紙の明るい地色に対して純粋な透明流体（染料 + 1/4・1/8ブルーム + 微細ビネット）を描く
+// 昼(和紙・毛細管にじみ) / 夜(漆黒・発光ブルーム) の二面透過流体表示シェーダ
 const FS_DISPLAY = `#version 300 es
 precision highp float;
 precision highp sampler2D;
@@ -286,10 +293,12 @@ in vec2 vUv;
 uniform sampler2D uDyeTex;
 uniform sampler2D uBloomQuarter;
 uniform sampler2D uBloomEighth;
+uniform vec2 uDyeTexelSize;
 uniform vec3 uHighlightRgb;
 uniform float uBloomIntensity;
 uniform float uOpacityGain;
 uniform float uAspect;
+uniform float uNightMode;
 out vec4 fragColor;
 
 float hash21(vec2 p) {
@@ -321,6 +330,16 @@ float fbm(vec2 p) {
   return v;
 }
 
+float fiberLayer(vec2 p, float angle) {
+  float c = cos(angle);
+  float s = sin(angle);
+  vec2 rp = mat2(c, -s, s, c) * p;
+  float n = noise2(vec2(rp.x * 1.4, rp.y * 19.0));
+  float strand = pow(1.0 - abs(n * 2.0 - 1.0), 7.0);
+  float mask = smoothstep(0.35, 0.85, noise2(rp * 2.2 + 5.3));
+  return strand * mask;
+}
+
 void main() {
   float safeAspect = max(uAspect, 0.1);
   vec2 aspectUv = vec2(vUv.x * safeAspect, vUv.y);
@@ -328,23 +347,63 @@ void main() {
   vec3 b4 = max(texture(uBloomQuarter, vUv).rgb, vec3(0.0));
   vec3 b8 = max(texture(uBloomEighth, vUv).rgb, vec3(0.0));
 
-  vec3 bloom = (b4 * 0.68 + b8 * 0.54) * max(uBloomIntensity, 0.0);
-  vec3 totalDye = dye + bloom;
-  float conc = max(totalDye.r, max(totalDye.g, totalDye.b));
+  vec2 cornerCentered = (vUv - vec2(0.5)) * vec2(max(uAspect, 1.0), max(1.0 / safeAspect, 1.0));
+  float radialEdge = length(cornerCentered);
+
+  if (uNightMode > 0.5) {
+    // 漆黒(夜): 鮮やかな発光流体＋1/4・1/8ブルーム＋ハイライト芯
+    vec3 bloom = (b4 * 0.68 + b8 * 0.54) * max(uBloomIntensity, 0.0);
+    vec3 coreDye = dye / (1.0 + 0.22 * max(dye - 0.4, 0.0));
+    vec3 totalLight = coreDye * 1.12 + bloom * 1.08;
+    float conc = max(totalLight.r, max(totalLight.g, totalLight.b));
+    if (conc < 0.0005) {
+      fragColor = vec4(0.0);
+      return;
+    }
+    vec3 hue = totalLight / conc;
+    float coreMix = smoothstep(0.42, 1.75, conc) * 0.48;
+    vec3 glowCol = mix(hue, uHighlightRgb, coreMix);
+    glowCol = glowCol / (1.0 + 0.20 * max(glowCol - 0.78, 0.0));
+    float alpha = (1.0 - exp(-conc * (uOpacityGain * 0.92))) * 0.95;
+    alpha *= 1.0 - 0.14 * smoothstep(0.75, 1.45, radialEdge);
+    fragColor = vec4(clamp(glowCol, 0.0, 1.0) * alpha, alpha);
+    return;
+  }
+
+  // 和紙(昼): 越前和紙繊維に沿った毛細管にじみ(Nijimi)＋濃密顔料発色
+  vec2 stepUv = uDyeTexelSize * 2.2;
+  vec3 dL = max(texture(uDyeTex, vUv - vec2(stepUv.x, 0.0)).rgb, vec3(0.0));
+  vec3 dR = max(texture(uDyeTex, vUv + vec2(stepUv.x, 0.0)).rgb, vec3(0.0));
+  vec3 dB = max(texture(uDyeTex, vUv - vec2(0.0, stepUv.y)).rgb, vec3(0.0));
+  vec3 dT = max(texture(uDyeTex, vUv + vec2(0.0, stepUv.y)).rgb, vec3(0.0));
+
+  float c0 = max(dye.r, max(dye.g, dye.b));
+  float grad = length(vec2(
+    max(dR.r, max(dR.g, dR.b)) - max(dL.r, max(dL.g, dL.b)),
+    max(dT.r, max(dT.g, dT.b)) - max(dB.r, max(dB.g, dB.b))
+  ));
+  float kozoFibers =
+    fiberLayer(aspectUv * 6.5, 0.38) * 0.45 +
+    fiberLayer(aspectUv * 8.2 + 3.1, -0.72) * 0.40 +
+    fiberLayer(aspectUv * 5.1 + 7.4, 1.18) * 0.35;
+  float wetRim = grad * smoothstep(0.015, 0.24, c0) * (0.65 + 0.70 * kozoFibers);
+
+  vec3 bloom = (b4 * 0.64 + b8 * 0.50) * max(uBloomIntensity, 0.0);
+  vec3 totalDye = dye + bloom * 0.72;
+  float conc = max(totalDye.r, max(totalDye.g, totalDye.b)) + wetRim * 0.42;
   if (conc < 0.0005) {
     fragColor = vec4(0.0);
     return;
   }
 
-  vec3 hue = totalDye / conc;
-  float coreMix = smoothstep(0.42, 1.85, conc) * 0.42;
+  vec3 hue = totalDye / max(max(totalDye.r, max(totalDye.g, totalDye.b)), 0.0001);
+  float coreMix = smoothstep(0.45, 1.85, conc) * 0.36;
   vec3 dyeCol = mix(hue, uHighlightRgb, coreMix);
-  float fiber = 0.90 + 0.10 * fbm(aspectUv * 18.0);
-  dyeCol = clamp(dyeCol * (0.94 + 0.06 * fiber), 0.0, 1.0);
+  float paperGrain = 0.88 + 0.12 * fbm(aspectUv * 18.0);
+  float fiberWick = 1.0 - 0.12 * kozoFibers * smoothstep(0.02, 0.5, conc);
+  dyeCol = clamp(dyeCol * (0.90 + 0.08 * paperGrain) * fiberWick, 0.0, 1.0);
 
-  vec2 cornerCentered = (vUv - vec2(0.5)) * vec2(max(uAspect, 1.0), max(1.0 / safeAspect, 1.0));
-  float radialEdge = length(cornerCentered);
-  float dyeAlpha = (1.0 - exp(-conc * uOpacityGain)) * 0.90;
+  float dyeAlpha = (1.0 - exp(-conc * (uOpacityGain * 1.06))) * 0.92;
   dyeAlpha *= 1.0 - 0.16 * smoothstep(0.75, 1.45, radialEdge);
 
   fragColor = vec4(dyeCol * dyeAlpha, dyeAlpha);
@@ -550,6 +609,7 @@ interface ResolvedRenderConfig {
   highlightRgb: Rgb01;
   bloomIntensity: number;
   opacityGain: number;
+  nightMode: boolean;
 }
 
 class Canvas2DFluidBackend {
@@ -895,7 +955,8 @@ class Canvas2DFluidBackend {
       ctx.globalCompositeOperation = 'source-over';
       ctx.drawImage(this.offCanvas, 0, 0, cw, ch);
       if (cfg.bloomIntensity > 0.05) {
-        ctx.globalAlpha = clamp(cfg.bloomIntensity * 0.48, 0, 0.72);
+        ctx.globalCompositeOperation = cfg.nightMode ? 'lighter' : 'source-over';
+        ctx.globalAlpha = clamp(cfg.bloomIntensity * (cfg.nightMode ? 0.56 : 0.48), 0, 0.78);
         ctx.drawImage(this.offCanvas, -cw * 0.018, -ch * 0.018, cw * 1.036, ch * 1.036);
       }
       ctx.restore();
@@ -1586,6 +1647,7 @@ export class FluidSimulation {
         opts.opacityGain !== undefined && Number.isFinite(opts.opacityGain)
           ? clamp(opts.opacityGain, 0.2, 3.0)
           : 1.85,
+      nightMode: Boolean(opts.nightMode),
     };
   }
 
@@ -1609,8 +1671,9 @@ export class FluidSimulation {
     if (cfg.bloomIntensity > 0.001) {
       gl.useProgram(p.bloomPrefilter.program);
       gl.uniform1i(p.bloomPrefilter.uniforms.uTexture, f.dye.read.attach(0));
-      gl.uniform1f(p.bloomPrefilter.uniforms.uThreshold, 0.1);
-      gl.uniform1f(p.bloomPrefilter.uniforms.uKnee, 0.3);
+      gl.uniform1f(p.bloomPrefilter.uniforms.uThreshold, 0.08);
+      gl.uniform1f(p.bloomPrefilter.uniforms.uKnee, 0.28);
+      gl.uniform1f(p.bloomPrefilter.uniforms.uNightMode, cfg.nightMode ? 1.0 : 0.0);
       this.blit(f.bloomQuarter);
 
       gl.useProgram(p.blur.program);
@@ -1641,6 +1704,7 @@ export class FluidSimulation {
     gl.uniform1i(p.display.uniforms.uDyeTex, f.dye.read.attach(0));
     gl.uniform1i(p.display.uniforms.uBloomQuarter, f.bloomQuarter.attach(1));
     gl.uniform1i(p.display.uniforms.uBloomEighth, f.bloomEighth.attach(2));
+    gl.uniform2f(p.display.uniforms.uDyeTexelSize, f.dye.texelSizeX, f.dye.texelSizeY);
     gl.uniform3f(
       p.display.uniforms.uHighlightRgb,
       cfg.highlightRgb[0],
@@ -1650,6 +1714,7 @@ export class FluidSimulation {
     gl.uniform1f(p.display.uniforms.uBloomIntensity, cfg.bloomIntensity);
     gl.uniform1f(p.display.uniforms.uOpacityGain, cfg.opacityGain);
     gl.uniform1f(p.display.uniforms.uAspect, aspect);
+    gl.uniform1f(p.display.uniforms.uNightMode, cfg.nightMode ? 1.0 : 0.0);
     this.blit(null);
   }
 

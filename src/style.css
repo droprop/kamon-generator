@@ -16,11 +16,32 @@
   --text: #2a241a;
   --dim: #8a8068;
   --elem-accent: #bc4232;
+  --elem-flash: #ffd089;
+  --night-top: #17141d;
+  --night-bot: #050408;
   --accent-soft: rgba(143, 117, 54, 0.12);
   --accent-border: rgba(143, 117, 54, 0.36);
   --rule-color: rgba(42, 36, 26, 0.24);
   --panel-border: rgba(42, 36, 26, 0.14);
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.28 0 0 0 0 0.22 0 0 0 0 0.14 0 0 0 0.45 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+html.is-night {
+  --text: #f3ecdb;
+  --dim: rgba(243, 236, 219, 0.66);
+  --sumi: #f5ebd4;
+  --paper: #17141d;
+  --kin: #d8b566;
+  --accent-soft: rgba(216, 181, 102, 0.16);
+  --accent-border: rgba(216, 181, 102, 0.36);
+  --rule-color: rgba(245, 235, 212, 0.22);
+  --panel-border: rgba(245, 235, 212, 0.14);
+  background: radial-gradient(
+    circle at 50% 38%,
+    var(--night-top) 0%,
+    var(--night-bot) 62%,
+    #030306 100%
+  );
 }
 
 * {
@@ -69,13 +90,100 @@ body::before {
 
 ::selection {
   background: var(--shu);
-  color: var(--paper);
+  color: #fbf8ee;
 }
 
 :focus-visible {
   outline: 2px solid var(--shu);
   outline-offset: 3px;
   border-radius: 2px;
+}
+
+body.is-night::before {
+  opacity: 0.024;
+  mix-blend-mode: soft-light;
+}
+
+/* ---------- 右上 最小演出トグル (昼・夜 / 和音) ---------- */
+
+.stage-toggles {
+  position: fixed;
+  top: max(1rem, env(safe-area-inset-top, 1rem));
+  right: max(1.1rem, env(safe-area-inset-right, 1.1rem));
+  z-index: 24;
+  display: flex;
+  align-items: center;
+  gap: 0.48rem;
+}
+
+.toggle-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.36rem 0.78rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  color: var(--sumi);
+  background: rgba(251, 248, 238, 0.78);
+  border: 1px solid rgba(143, 117, 54, 0.34);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  clip-path: polygon(
+    7px 0, 100% 0, 100% calc(100% - 7px),
+    calc(100% - 7px) 100%, 0 100%, 0 7px
+  );
+  transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease, transform 0.2s ease;
+}
+
+.toggle-pill:hover {
+  border-color: var(--sumi);
+  background: rgba(251, 248, 238, 0.96);
+}
+
+.toggle-pill:active {
+  transform: scale(0.95);
+}
+
+.toggle-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #d64a38, #8f291c);
+  box-shadow: 0 0 0 1px rgba(143, 117, 54, 0.4);
+  transition: background 0.3s ease, box-shadow 0.3s ease;
+}
+
+.toggle-pill[aria-pressed='true'] {
+  background: rgba(33, 28, 20, 0.88);
+  border-color: rgba(216, 181, 102, 0.56);
+  color: #f6efe0;
+}
+
+body.is-night .toggle-pill {
+  background: rgba(18, 16, 26, 0.72);
+  border-color: rgba(216, 181, 102, 0.32);
+  color: #f3ecdb;
+}
+
+body.is-night .toggle-pill:hover {
+  background: rgba(28, 25, 38, 0.9);
+  border-color: rgba(235, 203, 128, 0.65);
+}
+
+body.is-night .toggle-pill[aria-pressed='true'] {
+  background: rgba(229, 184, 92, 0.18);
+  border-color: rgba(235, 203, 128, 0.72);
+  color: #ffe9b8;
+}
+
+body.is-night .toggle-dot {
+  background: radial-gradient(circle at 35% 35%, #ffe69c, #e5b85c);
+  box-shadow: 0 0 8px rgba(229, 184, 92, 0.65);
+}
+
+.toggle-icon {
+  font-size: 0.82rem;
+  line-height: 1;
 }
 
 /* ---------- Layer 1: 背面リアルタイム2D流体（紋の裏で静かに息づく） ---------- */
@@ -177,6 +285,61 @@ h1 {
 
 h1 .char {
   display: inline-block;
+}
+
+body.is-night h1 {
+  color: #f6efe0;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.65);
+}
+
+body.is-night .rite {
+  color: #e5b85c;
+}
+
+body.is-night .header-rule {
+  background: linear-gradient(90deg, transparent, #e5b85c, transparent);
+  opacity: 0.58;
+}
+
+body.is-night .ambient {
+  opacity: 0.55;
+}
+
+body.is-night .ambient svg g:last-child path:first-child {
+  stroke: #e5b85c;
+  stroke-opacity: 0.04;
+}
+
+body.is-night .input-line.active {
+  background: linear-gradient(90deg, transparent, #e5b85c, transparent);
+}
+
+body.is-night #name-input {
+  color: #f6efe0;
+  caret-color: #e5b85c;
+}
+
+body.is-night .actions button {
+  color: #f3ecdb;
+  background: rgba(18, 16, 26, 0.72);
+  border-color: rgba(216, 181, 102, 0.34);
+}
+
+body.is-night .actions button:hover {
+  border-color: #ffe7a8;
+  background: rgba(28, 25, 38, 0.9);
+}
+
+body.is-night .actions button[aria-pressed='true'] {
+  background: #f5ebd4;
+  border-color: #f5ebd4;
+  color: #17141d;
+}
+
+body.is-night .actions button[aria-pressed='true']:hover {
+  background: #fff6e0;
+  border-color: #fff6e0;
+  color: #17141d;
 }
 
 .lead {
@@ -298,7 +461,7 @@ button {
   font-weight: 600;
   letter-spacing: 0.4em;
   text-indent: 0.4em;
-  color: var(--paper);
+  color: #fbf8ee;
   background: linear-gradient(180deg, #cf4a39 0%, var(--shu) 48%, var(--shu-deep) 100%);
   border: none;
   padding: 0.85rem 3.2rem;
@@ -439,6 +602,35 @@ button {
   touch-action: pan-y;
 }
 
+/* 結界の背後オーラ（属性色） */
+.stage-aura {
+  position: absolute;
+  inset: -16%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--elem-accent, var(--kin)) 16%, transparent) 0%,
+    transparent 70%
+  );
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.6s ease, background 0.5s ease;
+}
+
+body.is-awakened .stage-aura {
+  opacity: 0.65;
+}
+
+body.is-night.is-awakened .stage-aura {
+  opacity: 0.92;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--elem-accent, #e5b85c) 28%, transparent) 0%,
+    color-mix(in srgb, var(--elem-flash, #ffe7a8) 8%, transparent) 46%,
+    transparent 72%
+  );
+}
+
 /* 結界の目盛環 */
 .stage-ring {
   position: absolute;
@@ -496,6 +688,43 @@ button {
     0 0 0 1.5px color-mix(in srgb, var(--elem-flash, var(--kin)) 64%, transparent),
     0 0 46px -4px color-mix(in srgb, var(--elem-accent, var(--shu)) 48%, transparent),
     inset 0 0 24px rgba(0, 0, 0, 0.45);
+}
+
+body.is-night #kamon-container {
+  background: radial-gradient(
+    circle at 50% 45%,
+    rgba(24, 21, 32, 0.76) 0%,
+    rgba(14, 12, 20, 0.62) 66%,
+    rgba(8, 7, 13, 0.42) 100%
+  );
+  box-shadow:
+    0 24px 52px -14px rgba(0, 0, 0, 0.65),
+    0 0 0 1px rgba(229, 184, 92, 0.34),
+    inset 0 0 28px rgba(229, 184, 92, 0.08);
+}
+
+body.is-night #kamon-container.is-inverted {
+  background: radial-gradient(circle at 50% 45%, #fbf8ee 0%, #f1ead8 100%);
+  box-shadow:
+    0 24px 52px -12px rgba(0, 0, 0, 0.7),
+    0 0 0 1.5px rgba(229, 184, 92, 0.6),
+    inset 0 0 22px rgba(143, 117, 54, 0.14);
+}
+
+body.is-night #kamon-container.is-awakened {
+  box-shadow:
+    0 24px 60px -12px rgba(0, 0, 0, 0.72),
+    0 0 0 1.5px color-mix(in srgb, var(--elem-accent, #e5b85c) 68%, transparent),
+    0 0 48px -4px color-mix(in srgb, var(--elem-accent, #e5b85c) 46%, transparent),
+    inset 0 0 28px rgba(255, 240, 200, 0.1);
+}
+
+body.is-night #kamon-container svg {
+  filter: drop-shadow(0 0 18px color-mix(in srgb, var(--elem-accent, #e5b85c) 26%, transparent));
+}
+
+body.is-night #kamon-container.is-inverted svg {
+  filter: drop-shadow(0 1px 6px rgba(33, 28, 20, 0.1));
 }
 
 #kamon-container svg {
@@ -581,7 +810,7 @@ button {
   font-size: 1.2rem;
   font-weight: 700;
   line-height: 1;
-  color: var(--paper);
+  color: #fbf8ee;
   background: radial-gradient(circle at 35% 30%, #cf4d3b, #bc4232 58%, #912419);
   border-radius: 4px;
   transform: rotate(-3deg);
@@ -655,6 +884,35 @@ body.is-awakened #kamon-meta {
     0 0 18px rgba(248, 243, 231, 0.72);
 }
 
+body.is-night .element-badge {
+  color: #f6efe0;
+  background: rgba(18, 16, 26, 0.78);
+  border-color: color-mix(in srgb, var(--elem-accent, #e5b85c) 56%, transparent);
+}
+
+body.is-night #kamon-story {
+  color: rgba(243, 236, 219, 0.9);
+  background: rgba(18, 16, 26, 0.72);
+  border-left-color: var(--elem-accent, #e5b85c);
+}
+
+body.is-night .toast {
+  color: #f6efe0;
+  background: rgba(18, 16, 26, 0.92);
+  border-color: rgba(229, 184, 92, 0.45);
+  filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.55));
+}
+
+body.is-night.is-awakened header,
+body.is-night.is-awakened #kamon-name,
+body.is-night.is-awakened #kamon-owner,
+body.is-night.is-awakened #kamon-reading,
+body.is-night.is-awakened #kamon-meta {
+  text-shadow:
+    0 2px 14px rgba(4, 4, 8, 0.92),
+    0 0 22px rgba(4, 4, 8, 0.7);
+}
+
 #kamon-story {
   max-width: 28rem;
   margin: 0.85rem auto 0;
@@ -670,6 +928,17 @@ body.is-awakened #kamon-meta {
 }
 
 @media (max-width: 600px) {
+  .stage-toggles {
+    top: 0.68rem;
+    right: 0.72rem;
+    gap: 0.35rem;
+  }
+
+  .toggle-pill {
+    padding: 0.28rem 0.6rem;
+    font-size: 0.66rem;
+  }
+
   .registry {
     position: relative;
     left: auto;

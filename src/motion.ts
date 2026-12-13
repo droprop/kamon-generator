@@ -922,6 +922,7 @@ export function createStageInteractive(
   frame: HTMLElement,
   stageRing: SVGSVGElement,
   shineEl: HTMLElement,
+  onTap?: () => void,
 ): { start(): void; stop(): void; sweepFoil(): void } {
   type QuickSetter = (value: number) => gsap.core.Tween;
 
@@ -999,6 +1000,7 @@ export function createStageInteractive(
       { scale: 1, duration: 0.32, ease: 'back.out(2.6)' },
     );
     sweepFoil();
+    onTap?.();
   };
 
   return {
