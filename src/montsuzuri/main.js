@@ -181,6 +181,7 @@
     isZen: false,
     isPanelCollapsed: false,
     currentResult: null,
+    metricsDirty: true,
     stageMetrics: {
       viewW: window.innerWidth || 1280,
       viewH: window.innerHeight || 720,
@@ -204,6 +205,20 @@
     gallery: [],
     toastTimer: null,
     revealRaf: null,
+    rafId: null,
+    isHidden: typeof document !== 'undefined' ? document.hidden : false,
+    lastInteractMs: performance.now(),
+  };
+
+  const fluidRenderOpts = {
+    themeId: initialTheme.id,
+    inkMode: initialTheme.inkMode ? 1 : 0,
+    bgTopRgb: initialTheme.bgTopRgb,
+    bgBotRgb: initialTheme.bgBotRgb,
+    bloomIntensity: state.fluid.bloomIntensity,
+    bloom: true,
+    caustics: false,
+    heatGlow: false,
   };
 
   let fluidInk = null;
@@ -278,9 +293,11 @@
     state.stageMetrics.cyNorm = clamp(cy / viewH, 0.05, 0.95);
     state.stageMetrics.radiusPx = radiusPx;
     state.stageMetrics.pxPerSvgUnit = pxPerSvgUnit;
+    state.metricsDirty = false;
   }
 
   function handleResize() {
+    state.metricsDirty = true;
     const viewW = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 1);
     const viewH = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 1);
 
@@ -319,16 +336,16 @@
 
   function buildFluidRenderOptions() {
     const theme = getCurrentTheme();
-    return {
-      themeId: theme.id,
-      inkMode: theme.inkMode ? 1 : 0,
-      bgTopRgb: theme.bgTopRgb,
-      bgBotRgb: theme.bgBotRgb,
-      bloomIntensity: clamp(Number(state.fluid.bloomIntensity), 0, 1.5),
-      bloom: state.fluid.bloomIntensity > 0.005,
-      caustics: theme.id === 'indigo',
-      heatGlow: theme.id === 'crimson',
-    };
+    const bloom = clamp(Number(state.fluid.bloomIntensity), 0, 1.5);
+    fluidRenderOpts.themeId = theme.id;
+    fluidRenderOpts.inkMode = theme.inkMode ? 1 : 0;
+    fluidRenderOpts.bgTopRgb = theme.bgTopRgb;
+    fluidRenderOpts.bgBotRgb = theme.bgBotRgb;
+    fluidRenderOpts.bloomIntensity = bloom;
+    fluidRenderOpts.bloom = bloom > 0.005;
+    fluidRenderOpts.caustics = theme.id === 'indigo';
+    fluidRenderOpts.heatGlow = theme.id === 'crimson';
+    return fluidRenderOpts;
   }
 
   function syncFluidConfig() {
@@ -690,6 +707,7 @@
       samplePoints: [],
     };
     state.contourCursor = 0;
+    state.lastInteractMs = performance.now();
 
     measureStageMetrics();
 
@@ -718,6 +736,7 @@
 
   function triggerKamonBurst() {
     measureStageMetrics();
+    state.lastInteractMs = performance.now();
     const m = state.stageMetrics;
     const theme = getCurrentTheme();
     const pts = state.currentResult && Array.isArray(state.currentResult.samplePoints)
@@ -1020,6 +1039,7 @@
   }
 
   function toggleZenMode(forceVal) {
+    state.metricsDirty = true;
     state.isZen = typeof forceVal === 'boolean' ? forceVal : !state.isZen;
     document.body.classList.toggle('is-zen', state.isZen);
     if (dom.btnZen) {
@@ -1036,6 +1056,7 @@
   }
 
   function togglePanelCollapsed(forceVal) {
+    state.metricsDirty = true;
     state.isPanelCollapsed = typeof forceVal === 'boolean' ? forceVal : !state.isPanelCollapsed;
     document.body.classList.toggle('is-panel-collapsed', state.isPanelCollapsed);
     if (dom.btnPanelToggle) {
@@ -1528,6 +1549,7 @@
         state.pointer.lastX = e.clientX;
         state.pointer.lastY = e.clientY;
         state.pointer.lastTime = performance.now();
+        state.lastInteractMs = state.pointer.lastTime;
 
         if (dom.stageHint) {
           dom.stageHint.classList.add('is-faded');
@@ -1557,6 +1579,7 @@
         state.pointer.lastX = e.clientX;
         state.pointer.lastY = e.clientY;
         state.pointer.lastTime = now;
+        state.lastInteractMs = now;
 
         const vx = clamp(dx / dt, -2800, 2800);
         const vy = clamp(dy / dt, -2800, 2800);
@@ -1615,6 +1638,20 @@
     });
 
     window.addEventListener('resize', handleResize);
+    document.addEventListener('visibilitychange', function () {
+      state.isHidden = document.hidden;
+      if (document.hidden) {
+        if (state.rafId !== null) {
+          cancelAnimationFrame(state.rafId);
+          state.rafId = null;
+        }
+      } else {
+        lastFrameMs = performance.now();
+        if (state.rafId === null) {
+          state.rafId = requestAnimationFrame(frameLoop);
+        }
+      }
+    });
   }
 
   function emitPlumeFrame(dt, timeSec) {
@@ -1701,11 +1738,26 @@
   let lastFrameMs = performance.now();
 
   function frameLoop(nowMs) {
+    if (state.isHidden) {
+      state.rafId = null;
+      return;
+    }
+
+    const isMobile = state.stageMetrics.viewW <= 960;
+    const isActive = state.pointer.down || state.revealRaf !== null || (nowMs - state.lastInteractMs < 2400);
+    const minIntervalMs = isMobile ? (isActive ? 15.5 : 30.0) : 15.5;
+    if (nowMs - lastFrameMs < minIntervalMs) {
+      state.rafId = requestAnimationFrame(frameLoop);
+      return;
+    }
+
     const dt = clamp((nowMs - lastFrameMs) / 1000, 0.001, 0.05);
     lastFrameMs = nowMs;
     const timeSec = nowMs / 1000;
 
-    measureStageMetrics();
+    if (state.metricsDirty) {
+      measureStageMetrics();
+    }
     emitPlumeFrame(dt, timeSec);
 
     if (fluidInk) {
@@ -1726,7 +1778,7 @@
       }
     }
 
-    requestAnimationFrame(frameLoop);
+    state.rafId = requestAnimationFrame(frameLoop);
   }
 
   function init() {
@@ -1773,7 +1825,9 @@
     switchTab('design');
 
     lastFrameMs = performance.now();
-    requestAnimationFrame(frameLoop);
+    if (!state.isHidden) {
+      state.rafId = requestAnimationFrame(frameLoop);
+    }
   }
 
   if (document.readyState === 'loading') {

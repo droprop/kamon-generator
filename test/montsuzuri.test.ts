@@ -149,4 +149,15 @@ describe('Montsuzuri FluidInk, FXLayer & WaAudio', () => {
     expect(() => audio.playCrestChime('gold', 3)).not.toThrow();
     expect(() => audio.playBrushSweep(0.6, 0.5)).not.toThrow();
   });
+
+  it('applies compact mobile particle/DPR caps and finite FluidInk iteration count', () => {
+    const fluid = new M.FluidInk!(null);
+    expect(Number.isFinite(fluid.jacobiIterations)).toBe(true);
+    expect(fluid.jacobiIterations).toBeGreaterThan(0);
+
+    const fx = new M.FXLayer!(null);
+    fx.resize(390, 844);
+    expect(fx.maxParticles).toBeLessThanOrEqual(200);
+    expect(fx.dpr).toBeLessThanOrEqual(1.5);
+  });
 });
