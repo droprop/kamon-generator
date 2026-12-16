@@ -70,7 +70,12 @@
     btnSaveGallery: document.getElementById('btn-save-gallery'),
 
     atelierPanel: document.getElementById('atelier-panel'),
+    panelBackdrop: document.getElementById('panel-backdrop'),
     btnPanelToggle: document.getElementById('btn-panel-toggle'),
+    btnPanelClose: document.getElementById('btn-panel-close'),
+    panelCrestName: document.getElementById('panel-crest-name'),
+    panelSeedPill: document.getElementById('panel-seed-pill'),
+    panelOriginStory: document.getElementById('panel-origin-story'),
     tabButtons: Array.from(document.querySelectorAll('.tab-btn[data-tab]')),
     tabPanes: {
       design: document.getElementById('tab-design'),
@@ -87,6 +92,7 @@
     toggleOutline: document.getElementById('toggle-outline'),
     toggleSwords: document.getElementById('toggle-swords'),
     toggleDouble: document.getElementById('toggle-double'),
+    toggleGuides: document.getElementById('toggle-guides'),
 
     rangeSymmetry: document.getElementById('range-symmetry'),
     valSymmetry: document.getElementById('val-symmetry'),
@@ -107,6 +113,7 @@
     valBloom: document.getElementById('val-bloom'),
     rangePlumePower: document.getElementById('range-plume-power'),
     valPlumePower: document.getElementById('val-plume-power'),
+    btnPanelAudio: document.getElementById('btn-panel-audio'),
     btnClearFluid: document.getElementById('btn-clear-fluid'),
     techNote: document.getElementById('tech-note'),
 
@@ -114,6 +121,7 @@
     btnExportPng: document.getElementById('btn-export-png'),
     btnExportPoster: document.getElementById('btn-export-poster'),
     btnCopyJson: document.getElementById('btn-copy-json'),
+    btnPanelSaveGallery: document.getElementById('btn-panel-save-gallery'),
     galleryList: document.getElementById('gallery-list'),
 
     toast: document.getElementById('toast'),
@@ -664,13 +672,15 @@
     const readingNote = (result && result.readingNote) || '';
     const originStory = (result && result.originStory) || (motifObj ? motifObj.desc : '');
 
+    const seedTxt = String(state.params.seedText || '').trim();
+    const formattedSeed = seedTxt ? `銘：${seedTxt}` : '銘：—';
     if (dom.stageCrestName) dom.stageCrestName.textContent = crestName;
     if (dom.stageReading) dom.stageReading.textContent = readingNote;
-    if (dom.stageSeedPill) {
-      const seedTxt = String(state.params.seedText || '').trim();
-      dom.stageSeedPill.textContent = seedTxt ? `銘：${seedTxt}` : '銘：—';
-    }
+    if (dom.stageSeedPill) dom.stageSeedPill.textContent = formattedSeed;
     if (dom.stageOriginStory) dom.stageOriginStory.textContent = originStory;
+    if (dom.panelCrestName) dom.panelCrestName.textContent = crestName;
+    if (dom.panelSeedPill) dom.panelSeedPill.textContent = formattedSeed;
+    if (dom.panelOriginStory) dom.panelOriginStory.textContent = originStory;
 
     state.currentResult = result || {
       crestName: crestName,
@@ -772,6 +782,9 @@
 
     syncDesignControlsToUI();
     renderKamon({ animate: true });
+    if (window.innerWidth <= 960 && sourceInput && typeof sourceInput.blur === 'function') {
+      sourceInput.blur();
+    }
     showToast(`言霊「${seed}」より一紋を綴りました`);
   }
 
@@ -805,6 +818,7 @@
     if (dom.toggleOutline) dom.toggleOutline.checked = p.style === 'outline';
     if (dom.toggleSwords) dom.toggleSwords.checked = Boolean(p.addSwords);
     if (dom.toggleDouble) dom.toggleDouble.checked = Boolean(p.doubleLayer);
+    if (dom.toggleGuides) dom.toggleGuides.checked = Boolean(p.showGuides);
 
     if (dom.rangeSymmetry) {
       const maxVal = p.symmetry > 16 ? Math.max(24, p.symmetry) : 16;
@@ -1043,6 +1057,11 @@
         span.textContent = isNowOn ? '🔊 和音' : '🔇 和音';
       }
     }
+    if (dom.btnPanelAudio) {
+      dom.btnPanelAudio.setAttribute('aria-pressed', isNowOn ? 'true' : 'false');
+      dom.btnPanelAudio.classList.toggle('is-active', isNowOn);
+      dom.btnPanelAudio.textContent = isNowOn ? '🔊 和音・筆音：オン' : '🔇 和音・筆音：オフ';
+    }
     if (isNowOn) {
       playCrestSound();
       showToast('和音・筆音を有効にしました');
@@ -1212,7 +1231,7 @@
     if (!state.gallery.length) {
       const empty = document.createElement('div');
       empty.className = 'gallery-empty';
-      empty.textContent = 'まだ紋帳に収められた家紋はありません。下部の「🔖 紋帳に収める」から記録できます。';
+      empty.textContent = 'まだ紋帳に収められた家紋はありません。「紋帳に収める」ボタンから記録できます。';
       dom.galleryList.appendChild(empty);
       return;
     }
@@ -1291,6 +1310,18 @@
       dom.btnPanelToggle.addEventListener('click', function () {
         playUiTick();
         togglePanelCollapsed();
+      });
+    }
+    if (dom.panelBackdrop) {
+      dom.panelBackdrop.addEventListener('click', function () {
+        playUiTick();
+        togglePanelCollapsed(true);
+      });
+    }
+    if (dom.btnPanelClose) {
+      dom.btnPanelClose.addEventListener('click', function () {
+        playUiTick();
+        togglePanelCollapsed(true);
       });
     }
     if (dom.btnZen) {
@@ -1382,6 +1413,14 @@
         renderKamon();
       });
     }
+    if (dom.toggleGuides) {
+      dom.toggleGuides.addEventListener('change', function () {
+        playUiTick();
+        state.params.showGuides = dom.toggleGuides.checked;
+        syncDesignControlsToUI();
+        renderKamon();
+      });
+    }
 
     if (dom.rangeSymmetry) {
       dom.rangeSymmetry.addEventListener('input', function () {
@@ -1455,6 +1494,9 @@
         updateTechNote('power');
       });
     }
+    if (dom.btnPanelAudio) {
+      dom.btnPanelAudio.addEventListener('click', toggleAudio);
+    }
     if (dom.btnClearFluid) {
       dom.btnClearFluid.addEventListener('click', function () {
         playUiTick();
@@ -1469,6 +1511,7 @@
     if (dom.btnExportPng) dom.btnExportPng.addEventListener('click', exportTransparentPng);
     if (dom.btnExportPoster) dom.btnExportPoster.addEventListener('click', exportArtPosterPng);
     if (dom.btnCopyJson) dom.btnCopyJson.addEventListener('click', copyParamsJson);
+    if (dom.btnPanelSaveGallery) dom.btnPanelSaveGallery.addEventListener('click', saveCurrentToGallery);
 
     if (dom.stageViewport) {
       dom.stageViewport.addEventListener('pointerdown', function (e) {

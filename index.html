@@ -112,10 +112,10 @@
         <!-- Bottom-Center Floating Dock -->
         <nav class="floating-dock" aria-label="クイック操作">
           <button id="btn-random" type="button" class="dock-btn dock-btn-primary" title="無作為に新たな一紋を授かる (R)">
-            <span>🎲 一紋を授かる</span>
+            <span class="dock-icon" aria-hidden="true">🎲 </span><span>一紋を授かる</span>
           </button>
           <button id="btn-burst" type="button" class="dock-btn" title="家紋を中心に流体と粒子を弾けさせる (Space)">
-            <span>✨ 流体バースト</span>
+            <span class="dock-icon" aria-hidden="true">✨ </span><span>流体バースト</span>
           </button>
           <button id="btn-guides" type="button" class="dock-btn" aria-pressed="false" title="幾何学作図線を表示・非表示 (G)">
             <span>📐 作図線</span>
@@ -148,12 +148,18 @@
         <span class="toggle-label">調律</span>
       </button>
 
+      <!-- Panel Backdrop (Mobile Drawer Dismiss) -->
+      <div id="panel-backdrop" class="panel-backdrop" aria-hidden="true"></div>
+
       <!-- Right-Side Atelier Side Panel -->
       <aside id="atelier-panel" class="atelier-panel" aria-label="家紋調律パネル">
         <div class="panel-header">
           <div class="panel-header-meta">
             <span class="panel-kicker">ATELIER WORKBENCH</span>
             <span class="panel-title">紋章・流体調律</span>
+            <button id="btn-panel-close" type="button" class="panel-close-btn" aria-label="調律パネルを閉じる">
+              閉じる
+            </button>
           </div>
           <nav class="panel-tabs" role="tablist" aria-label="調律カテゴリ">
             <button
@@ -192,6 +198,17 @@
         <div class="panel-body">
           <!-- Tab 1: Design (意匠) -->
           <section id="tab-design" class="tab-pane is-active" role="tabpanel" aria-label="意匠">
+            <!-- Mobile-only Current Crest Lore (keeps main canvas uncluttered on mobile) -->
+            <div id="panel-crest-lore" class="control-block mobile-only-block">
+              <div class="block-head">
+                <span id="panel-crest-name" class="block-title">丸に三つ巴</span>
+                <span id="panel-seed-pill" class="block-sub">銘：風林火山</span>
+              </div>
+              <p id="panel-origin-story" class="panel-origin-story">
+                水の渦や神の魂を象る、回転と調和の代表的な和紋。
+              </p>
+            </div>
+
             <!-- Kotodama Seed -->
             <div class="control-block">
               <div class="block-head">
@@ -262,6 +279,11 @@
                   <input id="toggle-double" type="checkbox" />
                   <span class="toggle-box" aria-hidden="true"></span>
                   <span class="toggle-text">二重重ね</span>
+                </label>
+                <label class="toggle-chip" for="toggle-guides">
+                  <input id="toggle-guides" type="checkbox" />
+                  <span class="toggle-box" aria-hidden="true"></span>
+                  <span class="toggle-text">作図線</span>
                 </label>
               </div>
             </div>
@@ -364,6 +386,10 @@
                 <input id="range-plume-power" type="range" min="0.20" max="2.00" step="0.05" value="1.00" />
               </div>
 
+              <button id="btn-panel-audio" type="button" class="action-btn action-btn-full" aria-pressed="false">
+                🔇 和音・筆音：オフ
+              </button>
+
               <button id="btn-clear-fluid" type="button" class="action-btn action-btn-full">
                 🧹 流体を清める
               </button>
@@ -407,6 +433,13 @@
                 <span class="block-title">紋帳（保存済みコレクション）</span>
                 <span class="block-sub">ローカル保存</span>
               </div>
+              <button
+                id="btn-panel-save-gallery"
+                type="button"
+                class="action-btn action-btn-primary action-btn-full panel-gallery-save-btn"
+              >
+                🔖 現在の紋を紋帳に収める
+              </button>
               <div id="gallery-list" class="gallery-list"></div>
             </div>
           </section>
