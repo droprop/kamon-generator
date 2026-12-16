@@ -285,33 +285,16 @@ uniform vec2 uDirection;
 out vec4 fragColor;
 void main() {
   vec3 sum = texture(uTexture, vUv).rgb * 0.2270270;
-  vec2 d1 = uDirection * 1.25;
-  vec2 d2 = uDirection * 2.50;
-  vec2 d3 = uDirection * 3.75;
-  vec2 d4 = uDirection * 5.00;
-  sum += (texture(uTexture, vUv + d1).rgb + texture(uTexture, vUv - d1).rgb) * 0.1945946;
-  sum += (texture(uTexture, vUv + d2).rgb + texture(uTexture, vUv - d2).rgb) * 0.1216216;
-  sum += (texture(uTexture, vUv + d3).rgb + texture(uTexture, vUv - d3).rgb) * 0.0540540;
-  sum += (texture(uTexture, vUv + d4).rgb + texture(uTexture, vUv - d4).rgb) * 0.0162162;
+  vec2 d12 = uDirection * 1.7307692;
+  vec2 d34 = uDirection * 4.0384615;
+  sum += (texture(uTexture, vUv + d12).rgb + texture(uTexture, vUv - d12).rgb) * 0.3162162;
+  sum += (texture(uTexture, vUv + d34).rgb + texture(uTexture, vUv - d34).rgb) * 0.0702702;
   fragColor = vec4(max(sum, vec3(0.0)), 1.0);
 }`;
 
-  const FS_DISPLAY = `#version 300 es
+  const FS_WASHI_BAKE = `#version 300 es
 precision highp float;
-precision highp sampler2D;
 in vec2 vUv;
-uniform sampler2D uDyeTex;
-uniform sampler2D uVelocityTex;
-uniform sampler2D uBloomQuarter;
-uniform sampler2D uBloomEighth;
-uniform vec2 uDyeTexelSize;
-uniform vec3 uBgTopRgb;
-uniform vec3 uBgBotRgb;
-uniform float uInkMode;
-uniform float uBloomIntensity;
-uniform float uCaustics;
-uniform float uHeatGlow;
-uniform float uTime;
 uniform float uAspect;
 out vec4 fragColor;
 
@@ -354,6 +337,66 @@ float fiberLayer(vec2 p, float angle) {
   return strand * mask;
 }
 
+void main() {
+  vec2 aspectUv = vec2(vUv.x * uAspect, vUv.y);
+  float grain01 = fbm(aspectUv * 28.0);
+  float microTooth01 = noise2(aspectUv * 165.0);
+  float kozoFibers =
+    fiberLayer(aspectUv * 6.5, 0.38) * 0.45 +
+    fiberLayer(aspectUv * 8.2 + 3.1, -0.72) * 0.40 +
+    fiberLayer(aspectUv * 5.1 + 7.4, 1.18) * 0.35;
+  fragColor = vec4(grain01, microTooth01, clamp(kozoFibers * 0.8, 0.0, 1.0), 1.0);
+}`;
+
+  const FS_DISPLAY = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+in vec2 vUv;
+uniform sampler2D uDyeTex;
+uniform sampler2D uVelocityTex;
+uniform sampler2D uBloomQuarter;
+uniform sampler2D uBloomEighth;
+uniform sampler2D uWashiTex;
+uniform vec2 uDyeTexelSize;
+uniform vec3 uBgTopRgb;
+uniform vec3 uBgBotRgb;
+uniform float uInkMode;
+uniform float uBloomIntensity;
+uniform float uCaustics;
+uniform float uHeatGlow;
+uniform float uTime;
+uniform float uAspect;
+out vec4 fragColor;
+
+float hash21(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+float noise2(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = hash21(i);
+  float b = hash21(i + vec2(1.0, 0.0));
+  float c = hash21(i + vec2(0.0, 1.0));
+  float d = hash21(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+float fbm(vec2 p) {
+  float v = 0.0;
+  float a = 0.5;
+  mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
+  for (int i = 0; i < 4; i++) {
+    v += a * noise2(p);
+    p = rot * p * 2.03 + vec2(17.1, 31.7);
+    a *= 0.5;
+  }
+  return v;
+}
+
 vec3 computeInkPigment(vec3 dye) {
   float maxC = max(dye.r, max(dye.g, dye.b));
   if (maxC < 0.0001) return vec3(0.05, 0.06, 0.08);
@@ -382,13 +425,11 @@ void main() {
     float centerLift = exp(-dot(centered, centered) * 2.2);
     paper *= mix(0.955, 1.02, centerLift);
 
-    // Procedural Kozo mulberry fibers and fine paper grain
-    float grain = fbm(aspectUv * 28.0) - 0.5;
-    float microTooth = noise2(aspectUv * 165.0) - 0.5;
-    float kozoFibers =
-      fiberLayer(aspectUv * 6.5, 0.38) * 0.45 +
-      fiberLayer(aspectUv * 8.2 + 3.1, -0.72) * 0.40 +
-      fiberLayer(aspectUv * 5.1 + 7.4, 1.18) * 0.35;
+    // Pre-baked Kozo mulberry fibers and fine paper grain
+    vec3 washi = texture(uWashiTex, vUv).rgb;
+    float grain = washi.r - 0.5;
+    float microTooth = washi.g - 0.5;
+    float kozoFibers = washi.b * 1.25;
     paper += vec3(0.018, 0.016, 0.011) * grain;
     paper += vec3(0.012, 0.011, 0.008) * microTooth;
     paper += vec3(0.030, 0.026, 0.019) * kozoFibers;
@@ -422,10 +463,11 @@ void main() {
     vec3 inkFilter = mix(vec3(1.0), clamp(washPigment, 0.02, 0.96), clamp(absorb, 0.0, 0.965));
     vec3 color = paper * inkFilter;
 
-    // Soft warm museum edge vignette
+    // Soft warm museum edge vignette + TPDF dither
     float vig = smoothstep(0.32, 1.18, radialDist);
     color *= mix(vec3(1.0), vec3(0.91, 0.88, 0.83), vig * 0.62);
-    color = clamp(color, 0.0, 1.0);
+    float wDither = (hash21(gl_FragCoord.xy) - hash21(gl_FragCoord.xy + vec2(37.0, 17.0))) * (0.65 / 255.0);
+    color = clamp(color + wDither, 0.0, 1.0);
     fragColor = vec4(color, 1.0);
     return;
   }
@@ -460,10 +502,15 @@ void main() {
     bg += ember * rising * (0.38 + 0.48 * shimmer) * pulse * xFocus;
   }
 
-  // Dye + dual-pass (1/4 + 1/8) bloom composite with smooth highlight shoulder
+  // Dye + velocity-guided silk sheen + dual-pass (1/4 + 1/8) bloom composite
   vec3 bloom = (b4 * 0.64 + b8 * 0.50) * max(uBloomIntensity, 0.0);
   vec3 coreDye = dye / (1.0 + 0.22 * max(dye - 0.4, 0.0));
-  vec3 color = bg + coreDye * 1.08 + bloom;
+  float speed = length(vel);
+  float silkStrength = smoothstep(10.0, 260.0, speed);
+  vec2 velDir = vel * (1.0 / max(speed, 1e-4));
+  float dirReflect = 0.55 + 0.45 * clamp(dot(velDir, vec2(0.58, 0.81)), -1.0, 1.0);
+  vec3 silkSheen = coreDye * silkStrength * dirReflect * 0.14;
+  vec3 color = bg + coreDye * 1.08 + silkSheen + bloom;
 
   // Soft filmic shoulder to preserve warm bright highlights without harsh channel clipping
   color = color / (1.0 + 0.24 * max(color - 0.75, 0.0));
@@ -472,8 +519,9 @@ void main() {
   float vignette = 1.0 - 0.34 * pow(clamp(radialDist * 0.92, 0.0, 1.2), 2.0);
   color *= clamp(vignette, 0.45, 1.0);
 
-  // Triangular dither to eliminate 8-bit gradient banding on dark lacquer backdrops
-  float dither = (hash21(gl_FragCoord.xy + fract(uTime) * 100.0) - 0.5) / 255.0;
+  // True 2-tap symmetric triangular dither to eliminate 8-bit gradient banding
+  vec2 dSeed = gl_FragCoord.xy + fract(uTime) * 100.0;
+  float dither = (hash21(dSeed) - hash21(dSeed + vec2(37.0, 17.0))) * (0.65 / 255.0);
   color = clamp(color + dither, 0.0, 1.0);
   fragColor = vec4(color, 1.0);
 }`;
@@ -611,7 +659,7 @@ void main() {
       const formats = selectFloatFormats(gl);
       if (!formats) return { supported: false };
 
-      const testProg = createProgram(gl, VS_BASE, FS_DISPLAY);
+      const testProg = createProgram(gl, VS_BASE, FS_CLEAR);
       if (!testProg) return { supported: false };
       gl.deleteProgram(testProg.program);
 
@@ -1118,6 +1166,17 @@ void main() {
       this.vbo = null;
       this.programs = {};
       this.fbos = {};
+      this._vpW = -1;
+      this._vpH = -1;
+      this._boundVao = null;
+      this._renderCfg = {
+        inkMode: 0,
+        bgTopRgb: [0.02, 0.02, 0.03],
+        bgBotRgb: [0.01, 0.01, 0.02],
+        bloomIntensity: 0.72,
+        caustics: false,
+        heatGlow: false,
+      };
 
       this._onContextLost = null;
       this._onContextRestored = null;
@@ -1182,11 +1241,11 @@ void main() {
         );
         gl.enableVertexAttribArray(0);
         gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-        gl.bindVertexArray(null);
         this.vao = vao;
         this.vbo = vbo;
+        this._boundVao = vao;
 
-        // Compile all Navier-Stokes + Bloom + Display shader programs
+        // Compile all Navier-Stokes + Bloom + Washi Bake + Display shader programs
         const specs = {
           clear: FS_CLEAR,
           copy: FS_COPY,
@@ -1199,6 +1258,7 @@ void main() {
           advection: FS_ADVECTION,
           bloomPrefilter: FS_BLOOM_PREFILTER,
           blur: FS_BLUR,
+          washiBake: FS_WASHI_BAKE,
           display: FS_DISPLAY,
         };
         const keys = Object.keys(specs);
@@ -1354,6 +1414,9 @@ void main() {
       if (this.vao) gl.deleteVertexArray(this.vao);
       this.vbo = null;
       this.vao = null;
+      this._vpW = -1;
+      this._vpH = -1;
+      this._boundVao = null;
     }
 
     _computeTargetResolutions() {
@@ -1427,6 +1490,12 @@ void main() {
       const bloomQuarterTemp = this._createFBO(res.bloom4W, res.bloom4H, this.formats.rgba, filter);
       const bloomEighth = this._createFBO(res.bloom8W, res.bloom8H, this.formats.rgba, filter);
       const bloomEighthTemp = this._createFBO(res.bloom8W, res.bloom8H, this.formats.rgba, filter);
+      const washiTex = this._createFBO(
+        res.canvasW,
+        res.canvasH,
+        { internalFormat: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE },
+        gl.LINEAR
+      );
 
       const next = {
         velocity,
@@ -1438,12 +1507,27 @@ void main() {
         bloomQuarterTemp,
         bloomEighth,
         bloomEighthTemp,
+        washiTex,
       };
 
       const allValid = Object.keys(next).every((k) => Boolean(next[k]));
       if (!allValid) {
         Object.keys(next).forEach((k) => this._deleteFBO(next[k]));
+        this._vpW = -1;
+        this._vpH = -1;
         return false;
+      }
+
+      this._vpW = -1;
+      this._vpH = -1;
+      this._boundVao = null;
+
+      if (this.programs.washiBake && next.washiTex) {
+        const pWashi = this.programs.washiBake;
+        gl.disable(gl.BLEND);
+        gl.useProgram(pWashi.program);
+        gl.uniform1f(pWashi.uniforms.uAspect, res.canvasW / Math.max(1, res.canvasH));
+        this._blit(next.washiTex);
       }
 
       if (preserveContent && oldFbos.dye && oldFbos.velocity) {
@@ -1458,14 +1542,26 @@ void main() {
 
     _blit(target) {
       const gl = this.gl;
+      let vw;
+      let vh;
       if (!target) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        gl.viewport(0, 0, gl.drawingBufferWidth || this.canvas.width, gl.drawingBufferHeight || this.canvas.height);
+        vw = gl.drawingBufferWidth || this.canvas.width;
+        vh = gl.drawingBufferHeight || this.canvas.height;
       } else {
         gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
-        gl.viewport(0, 0, target.width, target.height);
+        vw = target.width;
+        vh = target.height;
       }
-      gl.bindVertexArray(this.vao);
+      if (this._vpW !== vw || this._vpH !== vh) {
+        gl.viewport(0, 0, vw, vh);
+        this._vpW = vw;
+        this._vpH = vh;
+      }
+      if (this._boundVao !== this.vao) {
+        gl.bindVertexArray(this.vao);
+        this._boundVao = this.vao;
+      }
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
 
@@ -1502,6 +1598,9 @@ void main() {
         const res = this._computeTargetResolutions();
         if (
           !this.fbos.dye ||
+          !this.fbos.washiTex ||
+          this.fbos.washiTex.width !== res.canvasW ||
+          this.fbos.washiTex.height !== res.canvasH ||
           this.fbos.dye.width !== res.dyeW ||
           this.fbos.dye.height !== res.dyeH ||
           this.fbos.bloomQuarter.width !== res.bloom4W ||
@@ -1693,14 +1792,14 @@ void main() {
       const caustics = opts.caustics !== undefined ? Boolean(opts.caustics) : theme.id === 'indigo';
       const heatGlow = opts.heatGlow !== undefined ? Boolean(opts.heatGlow) : theme.id === 'crimson';
 
-      return {
-        inkMode,
-        bgTopRgb,
-        bgBotRgb,
-        bloomIntensity,
-        caustics,
-        heatGlow,
-      };
+      const out = this._renderCfg;
+      out.inkMode = inkMode;
+      out.bgTopRgb = bgTopRgb;
+      out.bgBotRgb = bgBotRgb;
+      out.bloomIntensity = bloomIntensity;
+      out.caustics = caustics;
+      out.heatGlow = heatGlow;
+      return out;
     }
 
     render(timeSec, options) {
@@ -1764,6 +1863,9 @@ void main() {
       gl.uniform1i(p.display.uniforms.uVelocityTex, f.velocity.read.attach(1));
       gl.uniform1i(p.display.uniforms.uBloomQuarter, f.bloomQuarter.attach(2));
       gl.uniform1i(p.display.uniforms.uBloomEighth, f.bloomEighth.attach(3));
+      if (p.display.uniforms.uWashiTex && f.washiTex) {
+        gl.uniform1i(p.display.uniforms.uWashiTex, f.washiTex.attach(4));
+      }
       gl.uniform2f(p.display.uniforms.uDyeTexelSize, f.dye.texelSizeX, f.dye.texelSizeY);
       gl.uniform3f(p.display.uniforms.uBgTopRgb, cfg.bgTopRgb[0], cfg.bgTopRgb[1], cfg.bgTopRgb[2]);
       gl.uniform3f(p.display.uniforms.uBgBotRgb, cfg.bgBotRgb[0], cfg.bgBotRgb[1], cfg.bgBotRgb[2]);
@@ -1824,6 +1926,8 @@ void main() {
         gl.clear(gl.COLOR_BUFFER_BIT);
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      this._vpW = -1;
+      this._vpH = -1;
     }
 
     getBackendName() {

@@ -1362,10 +1362,10 @@
       );
 
       // Wave radius driven subtly by symmetry
-      const densityFactor = clamp(6 / sym, 0.72, 1.38);
-      const wf = R * 0.42 * densityFactor;
-      const dxHalf = wf * 0.92;
-      const dy = wf * 0.60;
+      const densityFactor = clamp(6 / sym, 0.82, 1.22);
+      const wf = R * 0.56 * densityFactor;
+      const dxHalf = wf * 0.94;
+      const dy = wf * 0.64;
 
       // Exact visible arc interval on upper wave circle (cx, cy, r) not occluded by lower-row fans
       function visibleWaveArc(cx, cy, r) {
@@ -1376,8 +1376,8 @@
         ];
         // Test along upper arc -180..0 (9 o'clock through 12 o'clock to 3 o'clock)
         const steps = 48;
-        let firstVis = -1;
-        let lastVis = -1;
+        let firstVis = null;
+        let lastVis = null;
         for (let s = 0; s <= steps; s++) {
           const deg = -180 + (180 * s) / steps;
           const rad = deg * DEG2RAD; // standard SVG angle where -90 is up
@@ -1392,11 +1392,11 @@
             }
           }
           if (!hidden) {
-            if (firstVis < 0) firstVis = deg;
+            if (firstVis === null) firstVis = deg;
             lastVis = deg;
           }
         }
-        if (firstVis < 0 || lastVis - firstVis < 6) return '';
+        if (firstVis === null || lastVis - firstVis < 6) return '';
         const a0 = firstVis * DEG2RAD;
         const a1 = lastVis * DEG2RAD;
         const p0 = { x: cx + r * Math.cos(a0), y: cy + r * Math.sin(a0) };
@@ -1408,10 +1408,10 @@
       const rowCount = Math.ceil((rClip * 2.4) / dy) + 2;
       const colCount = Math.ceil((rClip * 2.4) / (dxHalf * 2)) + 2;
       const startY = -rClip - wf * 0.2;
-      const ringFracs = ctx.doubleLayer ? [0.95, 0.74, 0.53, 0.32] : [0.94, 0.66, 0.38];
+      const ringFracs = ctx.doubleLayer ? [0.94, 0.71, 0.48, 0.25] : [0.92, 0.62, 0.34];
       const waveSw = ctx.isOutline
         ? Math.max(1.0, ctx.sw * 0.72)
-        : clamp(wf * (ctx.doubleLayer ? 0.11 : 0.145), 2.0, 4.6);
+        : clamp(wf * (ctx.doubleLayer ? 0.095 : 0.12), 2.0, 4.6);
 
       for (let row = 0; row <= rowCount; row++) {
         const cy = startY + row * dy;
@@ -1424,12 +1424,6 @@
             const dArc = visibleWaveArc(cx, cy, rArc);
             if (dArc) {
               waves += `<path d="${dArc}" ${strokeAttrs(ctx.isOutline ? ctx.strokeCol : ctx.fillCol, waveSw)}/>`;
-            }
-          }
-          if (!ctx.isOutline) {
-            const dInner = visibleWaveArc(cx, cy, wf * 0.14);
-            if (dInner) {
-              waves += `<path d="${dInner}" ${strokeAttrs(ctx.fillCol, waveSw * 0.9)}/>`;
             }
           }
         }

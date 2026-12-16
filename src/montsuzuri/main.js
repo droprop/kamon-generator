@@ -204,6 +204,9 @@
     gallery: [],
     toastTimer: null,
     revealRaf: null,
+    metricsDirty: true,
+    rafId: null,
+    isHidden: typeof document !== 'undefined' && document.hidden === true,
   };
 
   let fluidInk = null;
@@ -278,6 +281,7 @@
     state.stageMetrics.cyNorm = clamp(cy / viewH, 0.05, 0.95);
     state.stageMetrics.radiusPx = radiusPx;
     state.stageMetrics.pxPerSvgUnit = pxPerSvgUnit;
+    state.metricsDirty = false;
   }
 
   function handleResize() {
@@ -317,18 +321,29 @@
     fluidInk.splat(safeNx, safeNy, safeVx, safeVy, r, g, b, safeRad, safeInt);
   }
 
+  const fluidRenderOpts = {
+    themeId: initialTheme.id,
+    inkMode: initialTheme.inkMode ? 1 : 0,
+    bgTopRgb: initialTheme.bgTopRgb,
+    bgBotRgb: initialTheme.bgBotRgb,
+    bloomIntensity: clamp(Number(state.fluid.bloomIntensity), 0, 1.5),
+    bloom: true,
+    caustics: initialTheme.id === 'indigo',
+    heatGlow: initialTheme.id === 'crimson',
+  };
+
   function buildFluidRenderOptions() {
     const theme = getCurrentTheme();
-    return {
-      themeId: theme.id,
-      inkMode: theme.inkMode ? 1 : 0,
-      bgTopRgb: theme.bgTopRgb,
-      bgBotRgb: theme.bgBotRgb,
-      bloomIntensity: clamp(Number(state.fluid.bloomIntensity), 0, 1.5),
-      bloom: state.fluid.bloomIntensity > 0.005,
-      caustics: theme.id === 'indigo',
-      heatGlow: theme.id === 'crimson',
-    };
+    const bloomInt = clamp(Number(state.fluid.bloomIntensity), 0, 1.5);
+    fluidRenderOpts.themeId = theme.id;
+    fluidRenderOpts.inkMode = theme.inkMode ? 1 : 0;
+    fluidRenderOpts.bgTopRgb = theme.bgTopRgb;
+    fluidRenderOpts.bgBotRgb = theme.bgBotRgb;
+    fluidRenderOpts.bloomIntensity = bloomInt;
+    fluidRenderOpts.bloom = bloomInt > 0.005;
+    fluidRenderOpts.caustics = theme.id === 'indigo';
+    fluidRenderOpts.heatGlow = theme.id === 'crimson';
+    return fluidRenderOpts;
   }
 
   function syncFluidConfig() {
@@ -547,7 +562,7 @@
     const totalMs = 2050;
     const startMs = performance.now();
     let burstFired = false;
-    let tipAcc = 0;
+    let lastTipMs = startMs - 32;
 
     function easeInOutCubic(t) {
       return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -589,8 +604,10 @@
       const staggerSpan = count > 1 ? span * 0.34 : 0;
       const itemDuration = span - staggerSpan;
 
-      tipAcc += 1;
-      const emitTips = tipAcc % 2 === 0;
+      const emitTips = nowMs - lastTipMs >= 32;
+      if (emitTips) {
+        lastTipMs = nowMs;
+      }
       let tipsEmitted = 0;
 
       for (let i = 0; i < count; i++) {
@@ -1032,7 +1049,10 @@
     if (state.isZen) {
       showToast('鑑賞モード（Esc またはボタンで編集へ戻ります）');
     }
-    setTimeout(measureStageMetrics, 480);
+    setTimeout(function () {
+      state.metricsDirty = true;
+      measureStageMetrics();
+    }, 480);
   }
 
   function togglePanelCollapsed(forceVal) {
@@ -1041,7 +1061,10 @@
     if (dom.btnPanelToggle) {
       dom.btnPanelToggle.setAttribute('aria-expanded', state.isPanelCollapsed ? 'false' : 'true');
     }
-    setTimeout(measureStageMetrics, 480);
+    setTimeout(function () {
+      state.metricsDirty = true;
+      measureStageMetrics();
+    }, 480);
   }
 
   async function toggleAudio() {
@@ -1615,6 +1638,32 @@
     });
 
     window.addEventListener('resize', handleResize);
+
+    if (typeof ResizeObserver === 'function' && dom.stageViewport) {
+      const stageRo = new ResizeObserver(function () {
+        state.metricsDirty = true;
+      });
+      stageRo.observe(dom.stageViewport);
+      if (dom.kamonSvg) {
+        stageRo.observe(dom.kamonSvg);
+      }
+    }
+
+    document.addEventListener('visibilitychange', function () {
+      state.isHidden = Boolean(document.hidden);
+      if (state.isHidden) {
+        if (state.rafId !== null) {
+          cancelAnimationFrame(state.rafId);
+          state.rafId = null;
+        }
+      } else {
+        lastFrameMs = performance.now();
+        state.metricsDirty = true;
+        if (state.rafId === null) {
+          state.rafId = requestAnimationFrame(frameLoop);
+        }
+      }
+    });
   }
 
   function emitPlumeFrame(dt, timeSec) {
@@ -1701,11 +1750,15 @@
   let lastFrameMs = performance.now();
 
   function frameLoop(nowMs) {
+    state.rafId = null;
+    if (state.isHidden) return;
     const dt = clamp((nowMs - lastFrameMs) / 1000, 0.001, 0.05);
     lastFrameMs = nowMs;
     const timeSec = nowMs / 1000;
 
-    measureStageMetrics();
+    if (state.metricsDirty) {
+      measureStageMetrics();
+    }
     emitPlumeFrame(dt, timeSec);
 
     if (fluidInk) {
@@ -1726,7 +1779,9 @@
       }
     }
 
-    requestAnimationFrame(frameLoop);
+    if (!state.isHidden) {
+      state.rafId = requestAnimationFrame(frameLoop);
+    }
   }
 
   function init() {
@@ -1772,8 +1827,10 @@
     renderKamon({ animate: true });
     switchTab('design');
 
-    lastFrameMs = performance.now();
-    requestAnimationFrame(frameLoop);
+    if (!state.isHidden) {
+      lastFrameMs = performance.now();
+      state.rafId = requestAnimationFrame(frameLoop);
+    }
   }
 
   if (document.readyState === 'loading') {
