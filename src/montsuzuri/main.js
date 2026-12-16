@@ -204,6 +204,8 @@
     gallery: [],
     toastTimer: null,
     revealRaf: null,
+    rafId: null,
+    isHidden: typeof document !== 'undefined' && document.hidden === true,
   };
 
   let fluidInk = null;
@@ -1615,6 +1617,21 @@
     });
 
     window.addEventListener('resize', handleResize);
+
+    document.addEventListener('visibilitychange', function () {
+      state.isHidden = Boolean(document.hidden);
+      if (state.isHidden) {
+        if (state.rafId !== null) {
+          cancelAnimationFrame(state.rafId);
+          state.rafId = null;
+        }
+      } else {
+        lastFrameMs = performance.now();
+        if (state.rafId === null) {
+          state.rafId = requestAnimationFrame(frameLoop);
+        }
+      }
+    });
   }
 
   function emitPlumeFrame(dt, timeSec) {
@@ -1701,6 +1718,8 @@
   let lastFrameMs = performance.now();
 
   function frameLoop(nowMs) {
+    state.rafId = null;
+    if (state.isHidden) return;
     const dt = clamp((nowMs - lastFrameMs) / 1000, 0.001, 0.05);
     lastFrameMs = nowMs;
     const timeSec = nowMs / 1000;
@@ -1726,7 +1745,9 @@
       }
     }
 
-    requestAnimationFrame(frameLoop);
+    if (!state.isHidden) {
+      state.rafId = requestAnimationFrame(frameLoop);
+    }
   }
 
   function init() {
@@ -1773,7 +1794,9 @@
     switchTab('design');
 
     lastFrameMs = performance.now();
-    requestAnimationFrame(frameLoop);
+    if (!state.isHidden) {
+      state.rafId = requestAnimationFrame(frameLoop);
+    }
   }
 
   if (document.readyState === 'loading') {
