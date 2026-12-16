@@ -513,8 +513,8 @@
         ? samplePoints
         : null;
 
-      const targetSparks = this.width <= 768 ? 58 : 88;
-      const maxSpawned = targetSparks + 10;
+      const targetSparks = this.width <= 768 ? 24 : 38;
+      const maxSpawned = targetSparks + 6;
       if (pts) {
         const stride = Math.max(1, Math.floor(pts.length / targetSparks));
         let spawned = 0;
@@ -555,7 +555,7 @@
           spawned += 1;
         }
       } else {
-        const ringCount = this.width <= 768 ? 44 : 64;
+        const ringCount = this.width <= 768 ? 22 : 34;
         for (let i = 0; i < ringCount; i++) {
           const angle = (i / ringCount) * Math.PI * 2 + rand(-0.08, 0.08);
           const r = safeRadius * rand(0.55, 0.98);
@@ -570,7 +570,7 @@
       }
 
       // Subtle inner core particles radiating from center
-      for (let i = 0; i < 16; i++) {
+      for (let i = 0; i < 6; i++) {
         const angle = rand(0, Math.PI * 2);
         const speed = rand(40, 140);
         this._spawnThemedParticle(
@@ -593,11 +593,11 @@
         y: safeCy,
         startR: safeRadius * 0.45,
         r: safeRadius * 0.45,
-        maxR: safeRadius * 2.15,
+        maxR: safeRadius * 1.75,
         age: 0,
         life: 0.92,
-        lineWidth: 2.5,
-        alpha: isLight ? 0.34 : 0.62,
+        lineWidth: 2.0,
+        alpha: isLight ? 0.22 : 0.36,
         color: primaryColor,
         additive: !isLight,
       });
@@ -607,11 +607,11 @@
         y: safeCy,
         startR: safeRadius * 0.28,
         r: safeRadius * 0.28,
-        maxR: safeRadius * 1.55,
+        maxR: safeRadius * 1.32,
         age: 0,
-        life: 1.22,
-        lineWidth: 1.5,
-        alpha: isLight ? 0.28 : 0.48,
+        life: 1.15,
+        lineWidth: 1.3,
+        alpha: isLight ? 0.16 : 0.26,
         color: secondaryColor,
         additive: !isLight,
       });
@@ -655,30 +655,16 @@
       this._pushRipple({
         x: safeCx,
         y: safeCy,
-        startR: safeRadius * 0.2,
-        r: safeRadius * 0.2,
-        maxR: safeRadius * 2.65,
+        startR: safeRadius * 0.35,
+        r: safeRadius * 0.35,
+        maxR: safeRadius * 2.05,
         age: 0,
-        life: 1.45,
-        lineWidth: 2.0,
-        alpha: isLight ? 0.32 : 0.65,
+        life: 1.35,
+        lineWidth: 1.3,
+        alpha: isLight ? 0.18 : 0.28,
         color: t.crestStroke || '#ffe7a8',
         additive: !isLight,
       });
-
-      const sparkCount = 14;
-      for (let i = 0; i < sparkCount; i++) {
-        const angle = (i / sparkCount) * Math.PI * 2;
-        const r = safeRadius * 1.06;
-        const px = safeCx + Math.cos(angle) * r;
-        const py = safeCy + Math.sin(angle) * r;
-        const speed = rand(95, 220);
-        this._spawnThemedParticle(t, px, py, Math.cos(angle) * speed, Math.sin(angle) * speed, {
-          forceKind: t.id === 'gold' ? 'fleck' : t.id === 'indigo' ? 'starlight' : undefined,
-          sizeScale: 1.15,
-          lifeScale: 1.25,
-        });
-      }
     }
 
     emitPlumeSparks(cx, bottomY, theme, mode, dt, power) {
@@ -691,42 +677,42 @@
       const safePower = clamp(Number.isFinite(power) ? power : 1.0, 0, 3.0);
       if (safePower <= 0.01) return;
 
-      let rate = 16;
+      let rate = 7;
       let spreadX = Math.max(40, Math.min(this.width, this.height) * 0.16);
       let spreadY = 18;
       let minVy = -110;
       let maxVy = -50;
       let vxRange = 28;
-      let sizeScale = 0.92;
+      let sizeScale = 0.90;
       let lifeScale = 1.0;
 
       if (mode === 'eruption') {
-        rate = 46;
+        rate = 20;
         spreadX = Math.max(48, Math.min(this.width, this.height) * 0.19);
         spreadY = 24;
-        minVy = -250;
-        maxVy = -115;
-        vxRange = 54;
-        sizeScale = 1.08;
+        minVy = -220;
+        maxVy = -105;
+        vxRange = 46;
+        sizeScale = 1.02;
         lifeScale = 0.92;
       } else if (mode === 'contour') {
-        rate = 14;
+        rate = 6;
         spreadX = Math.max(64, Math.min(this.width, this.height) * 0.24);
         spreadY = Math.max(36, Math.min(this.width, this.height) * 0.16);
-        minVy = -55;
-        maxVy = -16;
-        vxRange = 26;
-        sizeScale = 0.82;
+        minVy = -50;
+        maxVy = -14;
+        vxRange = 22;
+        sizeScale = 0.80;
         lifeScale = 1.25;
       } else {
         // 'smolder'
-        rate = 18;
+        rate = 7;
         spreadX = Math.max(44, Math.min(this.width, this.height) * 0.15);
         spreadY = 16;
-        minVy = -115;
-        maxVy = -45;
-        vxRange = 28;
-        sizeScale = 0.88;
+        minVy = -100;
+        maxVy = -42;
+        vxRange = 24;
+        sizeScale = 0.85;
         lifeScale = 1.1;
       }
 

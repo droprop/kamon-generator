@@ -90,7 +90,6 @@ interface MontsuzuriSecretCrest {
   reading: string;
   shortTitle: string;
   hint: string;
-  ornament: string;
   story: string;
   triggerKeywords: string[];
   params: Record<string, unknown>;

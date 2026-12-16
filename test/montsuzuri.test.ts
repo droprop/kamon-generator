@@ -92,6 +92,11 @@ describe('Montsuzuri KamonEngine', () => {
         expect(res.samplePoints.length).toBeGreaterThan(10);
         if (motif.id === 'seigaiha') {
           expect(res.pureSvgString).not.toMatch(/clip-path="[^"]+"><\/g>/);
+          if (frame.id === 'maru') {
+            const pathCount = (res.pureSvgString.match(/<path\b/g) || []).length;
+            expect(pathCount).toBeGreaterThanOrEqual(12);
+            expect(pathCount).toBeLessThanOrEqual(65);
+          }
         }
       }
     }
@@ -226,7 +231,8 @@ describe('Montsuzuri Koyomi & Secret Crests', () => {
       const res = M.KamonEngine!.generate(params!);
       expect(res.crestName).toBe(secret.nameJa);
       expect(res.readingNote).toContain('秘紋');
-      expect(res.pureSvgString).toContain('kamon-secret-ornament');
+      expect(res.pureSvgString).toContain('<svg ');
+      expect(res.pureSvgString).not.toContain('kamon-secret-ornament');
       expect(res.pureSvgString).not.toMatch(/NaN|Infinity|undefined/);
     }
   });

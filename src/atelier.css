@@ -198,13 +198,7 @@ body.is-zen .kamon-stage {
   border-radius: 50%;
   background: var(--aura-glow);
   pointer-events: none;
-  will-change: transform, opacity;
   transition: background 0.45s ease;
-}
-
-body.is-secret-crest .kamon-aura {
-  inset: -18%;
-  opacity: 1;
 }
 
 body.is-secret-crest .stage-crest-name {
@@ -217,7 +211,6 @@ body.is-secret-crest .stage-crest-name {
   height: 100%;
   overflow: visible;
   filter: var(--crest-shadow);
-  will-change: transform;
 }
 
 /* Top-Left Brand & Crest Stamp Overlay */

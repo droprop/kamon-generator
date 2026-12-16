@@ -50,7 +50,6 @@
     fluidCanvas: document.getElementById('fluid-canvas'),
     stageViewport: document.getElementById('stage-viewport'),
     kamonStage: document.getElementById('kamon-stage'),
-    kamonAura: document.querySelector('#kamon-stage .kamon-aura'),
     kamonSvg: document.getElementById('kamon-svg'),
     fxCanvas: document.getElementById('fx-canvas'),
 
@@ -175,7 +174,7 @@
     particleColors: ['#ffe69c', '#e6b84c', '#fff3cc', '#b8862d'],
     defaultDissipation: 0.72,
     defaultCurl: 30,
-    defaultBloom: 0.78,
+    defaultBloom: 0.48,
     defaultPlume: 'smolder',
   };
 
@@ -184,8 +183,8 @@
     fluid: {
       dyeDissipation: Number.isFinite(initialTheme.defaultDissipation) ? initialTheme.defaultDissipation : 0.72,
       curl: Number.isFinite(initialTheme.defaultCurl) ? initialTheme.defaultCurl : 30,
-      bloomIntensity: Number.isFinite(initialTheme.defaultBloom) ? initialTheme.defaultBloom : 0.78,
-      plumePower: 1.0,
+      bloomIntensity: Number.isFinite(initialTheme.defaultBloom) ? initialTheme.defaultBloom : 0.48,
+      plumePower: 0.70,
     },
     activePresetId: initialPreset.id,
     activeTab: 'design',
@@ -208,9 +207,6 @@
     plumeAcc: 0,
     contourAcc: 0,
     contourCursor: 0,
-    resonance: 0,
-    resonanceApplied: false,
-    lastResonanceRippleMs: 0,
     pointer: {
       down: false,
       pointerId: null,
@@ -762,7 +758,6 @@
 
   function triggerKamonBurst() {
     measureStageMetrics();
-    state.resonance = 1.0;
     const m = state.stageMetrics;
     const theme = getCurrentTheme();
     const pts = state.currentResult && Array.isArray(state.currentResult.samplePoints)
@@ -770,7 +765,7 @@
       : null;
 
     if (pts && pts.length > 0) {
-      const step = Math.max(1, Math.floor(pts.length / 16));
+      const step = Math.max(1, Math.floor(pts.length / 10));
       for (let i = 0; i < pts.length; i += step) {
         const pt = pts[i];
         if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) continue;
@@ -780,39 +775,28 @@
         const ny = clamp(py / m.viewH, 0.01, 0.99);
         const outX = Number.isFinite(pt.nx) ? pt.nx : Math.cos(Math.atan2(pt.y, pt.x));
         const outY = Number.isFinite(pt.ny) ? pt.ny : Math.sin(Math.atan2(pt.y, pt.x));
-        const speed = rand(380, 760);
-        const vx = outX * speed - outY * 160;
-        const vy = outY * speed + outX * 160;
+        const speed = rand(220, 440);
+        const vx = outX * speed - outY * 95;
+        const vy = outY * speed + outX * 95;
         const color = i % 3 === 0 ? theme.plumeRgb01Alt : theme.glowRgb01;
-        splatFluid(nx, ny, vx, vy, color, 0.026, 1.05);
+        splatFluid(nx, ny, vx, vy, color, 0.022, 0.62);
       }
     } else {
-      const jetCount = 12;
+      const jetCount = 8;
       for (let i = 0; i < jetCount; i++) {
         const a = (i / jetCount) * Math.PI * 2 + rand(-0.12, 0.12);
-        const speed = rand(460, 880);
+        const speed = rand(260, 480);
         const rNorm = (m.radiusPx * 0.42) / Math.min(m.viewW, m.viewH);
         const nx = m.cxNorm + Math.cos(a) * rNorm * 0.65;
         const ny = m.cyNorm + Math.sin(a) * rNorm * 0.65;
-        const vx = Math.cos(a) * speed - Math.sin(a) * 180;
-        const vy = Math.sin(a) * speed + Math.cos(a) * 180;
+        const vx = Math.cos(a) * speed - Math.sin(a) * 100;
+        const vy = Math.sin(a) * speed + Math.cos(a) * 100;
         const color = i % 3 === 0 ? theme.plumeRgb01Alt : theme.glowRgb01;
-        splatFluid(nx, ny, vx, vy, color, 0.030, 1.15);
+        splatFluid(nx, ny, vx, vy, color, 0.024, 0.68);
       }
     }
 
     if (state.params.secretId) {
-      const haloCount = 8;
-      for (let i = 0; i < haloCount; i++) {
-        const a = (i / haloCount) * Math.PI * 2;
-        const rPx = m.radiusPx * 1.12;
-        const nx = clamp((m.cx + Math.cos(a) * rPx) / m.viewW, 0.01, 0.99);
-        const ny = clamp((m.cy + Math.sin(a) * rPx) / m.viewH, 0.01, 0.99);
-        const vx = Math.cos(a) * 520 + Math.sin(a) * 260;
-        const vy = Math.sin(a) * 520 - Math.cos(a) * 260;
-        const col = i % 2 === 0 ? theme.glowRgb01 : theme.plumeRgb01Alt;
-        splatFluid(nx, ny, vx, vy, col, 0.028, 1.12);
-      }
       if (fxLayer && typeof fxLayer.triggerSecretBurst === 'function') {
         fxLayer.triggerSecretBurst(m.cx, m.cy, m.radiusPx, pts, theme);
       } else if (fxLayer && typeof fxLayer.triggerBurst === 'function') {
@@ -1813,10 +1797,7 @@
         const theme = getCurrentTheme();
         const nx = e.clientX / state.stageMetrics.viewW;
         const ny = e.clientY / state.stageMetrics.viewH;
-        splatFluid(nx, ny, rand(-160, 160), rand(-220, -60), theme.glowRgb01, 0.025, 0.9);
-        if (fxLayer && typeof fxLayer.addPointerSpark === 'function') {
-          fxLayer.addPointerSpark(e.clientX, e.clientY, 0, -90, theme);
-        }
+        splatFluid(nx, ny, rand(-50, 50), rand(-65, -15), theme.glowRgb01, 0.020, 0.38);
       });
 
       dom.stageViewport.addEventListener('pointermove', function (e) {
@@ -1830,35 +1811,17 @@
         state.pointer.lastY = e.clientY;
         state.pointer.lastTime = now;
 
-        const vx = clamp(dx / dt, -2800, 2800);
-        const vy = clamp(dy / dt, -2800, 2800);
+        const vx = clamp(dx / dt, -2400, 2400);
+        const vy = clamp(dy / dt, -2400, 2400);
         const nx = clamp(e.clientX / state.stageMetrics.viewW, 0.001, 0.999);
         const ny = clamp(e.clientY / state.stageMetrics.viewH, 0.001, 0.999);
         const theme = getCurrentTheme();
         const color = Math.random() < 0.35 ? theme.plumeRgb01Alt : theme.glowRgb01;
 
-        splatFluid(nx, ny, vx, vy, color, 0.024, 0.95);
-        if (fxLayer && typeof fxLayer.addPointerSpark === 'function') {
-          fxLayer.addPointerSpark(e.clientX, e.clientY, vx, vy, theme);
-        }
-
-        const speed = Math.hypot(vx, vy);
-        const distToCenter = Math.hypot(e.clientX - state.stageMetrics.cx, e.clientY - state.stageMetrics.cy);
-        const nearCrest = distToCenter <= state.stageMetrics.radiusPx * 1.48;
-        const speedNorm = clamp(speed / 1400, 0, 1);
-        state.resonance = clamp(state.resonance + (nearCrest ? 0.14 + speedNorm * 0.22 : 0.05 * speedNorm), 0, 1);
-
-        if (nearCrest && speed > 320) {
-          if (now - state.lastResonanceRippleMs >= 420 && fxLayer && typeof fxLayer.triggerResonanceRipple === 'function') {
-            state.lastResonanceRippleMs = now;
-            fxLayer.triggerResonanceRipple(state.stageMetrics.cx, state.stageMetrics.cy, state.stageMetrics.radiusPx, theme);
-          }
-          if (waAudio && typeof waAudio.playResonanceNote === 'function') {
-            waAudio.playResonanceNote(nx, ny, theme.id);
-          }
-        }
+        splatFluid(nx, ny, vx * 0.7, vy * 0.7, color, 0.020, 0.44);
 
         if (waAudio && typeof waAudio.playBrushSweep === 'function') {
+          const speedNorm = clamp(Math.hypot(vx, vy) / 1400, 0, 1);
           waAudio.playBrushSweep(speedNorm, nx);
         }
       });
@@ -1927,16 +1890,16 @@
     const m = state.stageMetrics;
 
     if (mode === 'eruption') {
-      state.plumeAcc = Math.min(state.plumeAcc + dt * 38 * power, 4);
+      state.plumeAcc = Math.min(state.plumeAcc + dt * 24 * power, 3);
       while (state.plumeAcc >= 1) {
         state.plumeAcc -= 1;
         const osc = Math.sin(timeSec * 2.6) * 0.032 + Math.sin(timeSec * 6.4) * 0.015;
         const nx = clamp(m.cxNorm + osc + rand(-0.025, 0.025), 0.05, 0.95);
         const ny = 0.96;
-        const vx = (Math.cos(timeSec * 3.1) * 95 + rand(-130, 130)) * power;
-        const vy = -rand(520, 940) * power;
-        const color = Math.random() < 0.36 ? theme.plumeRgb01Alt : theme.plumeRgb01;
-        splatFluid(nx, ny, vx, vy, color, 0.036, clamp(0.75 * power, 0.25, 1.8));
+        const vx = (Math.cos(timeSec * 3.1) * 75 + rand(-95, 95)) * power;
+        const vy = -rand(380, 680) * power;
+        const color = Math.random() < 0.34 ? theme.plumeRgb01Alt : theme.plumeRgb01;
+        splatFluid(nx, ny, vx, vy, color, 0.032, clamp(0.50 * power, 0.20, 1.15));
       }
       if (fxLayer && typeof fxLayer.emitPlumeSparks === 'function') {
         fxLayer.emitPlumeSparks(m.cx, m.viewH * 0.96, theme, 'eruption', dt, power);
@@ -1945,16 +1908,16 @@
     }
 
     if (mode === 'smolder') {
-      state.plumeAcc = Math.min(state.plumeAcc + dt * 18 * power, 3);
+      state.plumeAcc = Math.min(state.plumeAcc + dt * 10 * power, 2);
       while (state.plumeAcc >= 1) {
         state.plumeAcc -= 1;
         const sway = Math.sin(timeSec * 1.4) * 0.036;
         const nx = clamp(m.cxNorm + sway + rand(-0.02, 0.02), 0.05, 0.95);
         const ny = 0.90;
-        const vx = (Math.cos(timeSec * 1.8) * 36 + rand(-42, 42)) * power;
-        const vy = -rand(165, 340) * power;
+        const vx = (Math.cos(timeSec * 1.8) * 28 + rand(-32, 32)) * power;
+        const vy = -rand(110, 220) * power;
         const color = Math.random() < 0.25 ? theme.plumeRgb01Alt : theme.plumeRgb01;
-        splatFluid(nx, ny, vx, vy, color, 0.030, clamp(0.45 * power, 0.2, 1.2));
+        splatFluid(nx, ny, vx, vy, color, 0.028, clamp(0.28 * power, 0.12, 0.72));
       }
       if (fxLayer && typeof fxLayer.emitPlumeSparks === 'function') {
         fxLayer.emitPlumeSparks(m.cx, m.viewH * 0.90, theme, 'smolder', dt, power);
@@ -1968,7 +1931,7 @@
         : null;
 
       if (pts && pts.length > 0) {
-        state.contourAcc = Math.min(state.contourAcc + dt * 20 * power, 5);
+        state.contourAcc = Math.min(state.contourAcc + dt * 11 * power, 3);
         while (state.contourAcc >= 1) {
           state.contourAcc -= 1;
           const pt = pts[state.contourCursor % pts.length];
@@ -1982,19 +1945,16 @@
 
           const outX = Number.isFinite(pt.nx) ? pt.nx : Math.cos(Math.atan2(pt.y, pt.x));
           const outY = Number.isFinite(pt.ny) ? pt.ny : Math.sin(Math.atan2(pt.y, pt.x));
-          const vx = (outX * 60 - outY * 26) * power;
-          const vy = (outY * 60 + outX * 26 - 42) * power;
+          const vx = (outX * 42 - outY * 18) * power;
+          const vy = (outY * 42 + outX * 18 - 28) * power;
           const color = Math.random() < 0.3 ? theme.plumeRgb01Alt : theme.plumeRgb01;
 
-          splatFluid(nx, ny, vx, vy, color, 0.018, clamp(0.35 * power, 0.15, 0.95));
-          if (fxLayer && typeof fxLayer.addPointerSpark === 'function' && Math.random() < 0.45) {
-            fxLayer.addPointerSpark(px, py, vx * 0.65, vy * 0.65, theme);
-          }
+          splatFluid(nx, ny, vx, vy, color, 0.016, clamp(0.22 * power, 0.10, 0.55));
         }
       }
 
       if (fxLayer && typeof fxLayer.emitPlumeSparks === 'function') {
-        fxLayer.emitPlumeSparks(m.cx, m.cy + m.radiusPx * 0.48, theme, 'contour', dt, power * 0.55);
+        fxLayer.emitPlumeSparks(m.cx, m.cy + m.radiusPx * 0.48, theme, 'contour', dt, power * 0.45);
       }
     }
   }
@@ -2013,27 +1973,6 @@
 
     if (state.metricsDirty) {
       measureStageMetrics();
-    }
-
-    if (state.resonance > 0.003) {
-      state.resonance *= Math.exp(-3.4 * dt);
-      const pulse = state.resonance;
-      if (dom.kamonSvg) {
-        dom.kamonSvg.style.transform = `scale(${(1 + pulse * 0.045).toFixed(4)})`;
-      }
-      if (dom.kamonAura) {
-        dom.kamonAura.style.transform = `scale(${(1 + pulse * 0.12).toFixed(4)})`;
-        dom.kamonAura.style.opacity = String(clamp(0.72 + pulse * 0.28, 0.72, 1).toFixed(3));
-      }
-      state.resonanceApplied = true;
-    } else if (state.resonanceApplied) {
-      state.resonance = 0;
-      if (dom.kamonSvg) dom.kamonSvg.style.transform = '';
-      if (dom.kamonAura) {
-        dom.kamonAura.style.transform = '';
-        dom.kamonAura.style.opacity = '';
-      }
-      state.resonanceApplied = false;
     }
 
     emitPlumeFrame(dt, timeSec);
