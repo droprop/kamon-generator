@@ -205,6 +205,7 @@
       seedText: typeof p.seedText === 'string' && p.seedText.trim() ? p.seedText.trim() : '紋綴',
       theme: typeof p.theme === 'string' && THEMES[p.theme] ? p.theme : 'gold',
       plumeMode: typeof p.plumeMode === 'string' ? p.plumeMode : 'smolder',
+      secretId: typeof p.secretId === 'string' && p.secretId.trim() ? p.secretId.trim() : null,
     };
   }
 
@@ -1376,8 +1377,8 @@
         ];
         // Test along upper arc -180..0 (9 o'clock through 12 o'clock to 3 o'clock)
         const steps = 48;
-        let firstVis = -1;
-        let lastVis = -1;
+        let firstVis = null;
+        let lastVis = null;
         for (let s = 0; s <= steps; s++) {
           const deg = -180 + (180 * s) / steps;
           const rad = deg * DEG2RAD; // standard SVG angle where -90 is up
@@ -1392,11 +1393,11 @@
             }
           }
           if (!hidden) {
-            if (firstVis < 0) firstVis = deg;
+            if (firstVis === null) firstVis = deg;
             lastVis = deg;
           }
         }
-        if (firstVis < 0 || lastVis - firstVis < 6) return '';
+        if (firstVis === null || lastVis === null || lastVis - firstVis < 6) return '';
         const a0 = firstVis * DEG2RAD;
         const a1 = lastVis * DEG2RAD;
         const p0 = { x: cx + r * Math.cos(a0), y: cy + r * Math.sin(a0) };
@@ -1754,7 +1755,112 @@
     hakkaku: '末広がりの「八角」は八方からの守護と完全性を象徴し、威厳ある秩序を授けます。',
   };
 
+  function buildSecretOrnament(secretId, ctx) {
+    const K = M.Koyomi;
+    const secret = K && typeof K.getSecretById === 'function' ? K.getSecretById(secretId) : null;
+    if (!secret) return '';
+
+    const accent = ctx.accentCol || ctx.strokeCol || '#e5b85c';
+    const strokeCol = ctx.strokeCol || ctx.fillCol || '#ffe7a8';
+    const ornament = secret.ornament;
+    let body = '';
+
+    if (ornament === 'sun_rays') {
+      body += `<circle cx="0" cy="0" r="97.00" ${strokeAttrs(accent, 0.95, 'opacity="0.55"')}/>`;
+      for (let i = 0; i < 24; i++) {
+        const ang = i * 15;
+        const outerR = i % 2 === 0 ? 111 : 104;
+        const p0 = polar(97.5, ang);
+        const p1 = polar(outerR, ang);
+        body += `<line x1="${fmt(p0.x)}" y1="${fmt(p0.y)}" x2="${fmt(p1.x)}" y2="${fmt(p1.y)}" ${strokeAttrs(strokeCol, i % 2 === 0 ? 1.55 : 0.95, `opacity="${i % 2 === 0 ? '0.82' : '0.50'}"`)}/>`;
+      }
+    } else if (ornament === 'lunar_halo') {
+      body += `<circle cx="0" cy="0" r="100.00" ${strokeAttrs(strokeCol, 1.0, 'opacity="0.46"')}/>`;
+      body += `<circle cx="0" cy="0" r="106.50" ${strokeAttrs(accent, 0.85, 'stroke-dasharray="4 5" opacity="0.52"')}/>`;
+      // Sleek crescent silhouette crowning 12 o'clock
+      const dMoon =
+        `M -8.50 -101.00 A 8.5 8.5 0 1 1 8.50 -101.00 ` +
+        `A 6.4 6.4 0 1 0 -8.50 -101.00 Z`;
+      body += `<path d="${dMoon}" fill="${escAttr(strokeCol)}" opacity="0.88"/>`;
+    } else if (ornament === 'dragon_ring') {
+      body += `<circle cx="0" cy="0" r="100.50" ${strokeAttrs(accent, 1.0, 'opacity="0.42"')}/>`;
+      for (let i = 0; i < 4; i++) {
+        const deg = 45 + i * 90;
+        const pA = polar(101, deg - 22);
+        const pC1 = polar(111, deg - 8);
+        const pC2 = polar(111, deg + 8);
+        const pB = polar(101, deg + 22);
+        body += `<path d="M ${pt(pA.x, pA.y)} C ${pt(pC1.x, pC1.y)} ${pt(pC2.x, pC2.y)} ${pt(pB.x, pB.y)}" ${strokeAttrs(strokeCol, 1.45, 'opacity="0.72"')}/>`;
+        const bTip = polar(110.5, i * 90);
+        const bL = polar(101.5, i * 90 - 5);
+        const bR = polar(101.5, i * 90 + 5);
+        body += `<path d="M ${pt(bL.x, bL.y)} L ${pt(bTip.x, bTip.y)} L ${pt(bR.x, bR.y)}" ${strokeAttrs(accent, 1.35, 'opacity="0.82"')}/>`;
+      }
+    } else if (ornament === 'phoenix_crown') {
+      body += `<circle cx="0" cy="0" r="99.00" ${strokeAttrs(accent, 0.9, 'opacity="0.44"')}/>`;
+      // Top phoenix flame crest at 12 o'clock and sweeping lower flank plumes
+      const crown =
+        `M 0.00 -112.00 C 5.50 -106.00 4.50 -101.50 0.00 -98.50 ` +
+        `C -4.50 -101.50 -5.50 -106.00 0.00 -112.00 Z`;
+      body += `<path d="${crown}" fill="${escAttr(strokeCol)}" opacity="0.88"/>`;
+      for (let side = -1; side <= 1; side += 2) {
+        const sDeg = side * 24;
+        const pStart = polar(99, sDeg * 0.5);
+        const pCtrl = polar(112, sDeg * 1.15);
+        const pEnd = polar(101, sDeg * 1.75);
+        body += `<path d="M ${pt(pStart.x, pStart.y)} Q ${pt(pCtrl.x, pCtrl.y)} ${pt(pEnd.x, pEnd.y)}" ${strokeAttrs(strokeCol, 1.4, 'opacity="0.76"')}/>`;
+
+        const tStart = polar(100, 180 + side * 14);
+        const tCtrl = polar(112, 180 + side * 32);
+        const tEnd = polar(101, 180 + side * 48);
+        body += `<path d="M ${pt(tStart.x, tStart.y)} Q ${pt(tCtrl.x, tCtrl.y)} ${pt(tEnd.x, tEnd.y)}" ${strokeAttrs(accent, 1.5, 'opacity="0.78"')}/>`;
+      }
+    } else if (ornament === 'petal_ring') {
+      body += `<circle cx="0" cy="0" r="98.00" ${strokeAttrs(accent, 0.85, 'opacity="0.38"')}/>`;
+      for (let i = 0; i < 8; i++) {
+        const ang = i * 45 + 22.5;
+        const dPetal =
+          `M 0.00 -109.00 C 3.40 -105.00 3.20 -100.50 0.00 -99.50 ` +
+          `C -3.20 -100.50 -3.40 -105.00 0.00 -109.00 Z`;
+        body += `<path d="${dPetal}" transform="rotate(${fmt(ang)})" ${strokeAttrs(strokeCol, 1.15, 'opacity="0.80"')}/>`;
+      }
+    } else if (ornament === 'star_ring') {
+      body += `<circle cx="0" cy="0" r="100.00" ${strokeAttrs(accent, 0.85, 'stroke-dasharray="2 4" opacity="0.45"')}/>`;
+      const starAngles = [-58, -38, -20, -2, 18, 40, 60];
+      let linePath = '';
+      for (let i = 0; i < starAngles.length; i++) {
+        const c = polar(105, starAngles[i]);
+        linePath += (i === 0 ? `M ${pt(c.x, c.y)}` : ` L ${pt(c.x, c.y)}`);
+      }
+      body += `<path d="${linePath}" ${strokeAttrs(accent, 0.85, 'opacity="0.48"')}/>`;
+      for (let i = 0; i < starAngles.length; i++) {
+        const c = polar(105, starAngles[i]);
+        const rStar = i === 3 ? 3.8 : 2.9;
+        const dStar =
+          `M ${pt(c.x, c.y - rStar)} L ${pt(c.x + rStar * 0.34, c.y - rStar * 0.34)} ` +
+          `L ${pt(c.x + rStar, c.y)} L ${pt(c.x + rStar * 0.34, c.y + rStar * 0.34)} ` +
+          `L ${pt(c.x, c.y + rStar)} L ${pt(c.x - rStar * 0.34, c.y + rStar * 0.34)} ` +
+          `L ${pt(c.x - rStar, c.y)} L ${pt(c.x - rStar * 0.34, c.y - rStar * 0.34)} Z`;
+        body += `<path d="${dStar}" fill="${escAttr(strokeCol)}" opacity="0.90"/>`;
+      }
+    }
+
+    return body ? `<g class="kamon-secret-ornament">${body}</g>` : '';
+  }
+
   function buildCrestMetadata(params, theme) {
+    const K = M.Koyomi;
+    const secret = params.secretId && K && typeof K.getSecretById === 'function'
+      ? K.getSecretById(params.secretId)
+      : null;
+    if (secret) {
+      return {
+        crestName: secret.nameJa,
+        readingNote: `秘紋 ・ ${secret.reading}`,
+        originStory: secret.story,
+      };
+    }
+
     const motifObj = findById(MOTIFS, params.motif, 'tomoe');
     const frameObj = findById(FRAMES, params.frame, 'maru');
     const coreObj = findById(CORES, params.core, 'none');
@@ -1882,8 +1988,9 @@
     const coreMarkup = buildCore(params.core, frameRes.motifFit, params.symmetry, ctx);
 
     const defsMarkup = defsList.length ? `<defs>${defsList.join('')}</defs>` : '';
+    const secretOrnament = params.secretId ? buildSecretOrnament(params.secretId, ctx) : '';
     const crestTransform = `rotate(${fmt(params.rotation)}) scale(${fmt(params.scale)})`;
-    const crestBody = `<g transform="${crestTransform}">${frameRes.markup}${swordsMarkup}${motifRes.markup}${coreMarkup}</g>`;
+    const crestBody = `<g transform="${crestTransform}">${secretOrnament}${frameRes.markup}${swordsMarkup}${motifRes.markup}${coreMarkup}</g>`;
 
     const innerMarkup = `<g class="kamon-crest">${defsMarkup}${crestBody}</g>`;
     const guideMarkup = buildGuides(params, theme);
@@ -1984,11 +2091,19 @@
       seedText: seedText,
       theme: themeId,
       plumeMode: plumeMode,
+      secretId: null,
     };
   }
 
   function fromSeedText(text, keepThemeId) {
     const clean = typeof text === 'string' && text.trim() ? text.trim() : '紋綴';
+    const K = M.Koyomi;
+    if (K && typeof K.matchSecretKeyword === 'function' && typeof K.buildSecretParams === 'function') {
+      const secret = K.matchSecretKeyword(clean);
+      if (secret) {
+        return K.buildSecretParams(secret, clean);
+      }
+    }
     const seed = hashString(clean);
     const rng = mulberry32(seed);
     return buildHarmoniousParams(rng, clean, keepThemeId);

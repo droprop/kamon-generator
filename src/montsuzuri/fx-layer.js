@@ -330,9 +330,10 @@
       this.dpr = 1;
       this.particles = [];
       this.ripples = [];
-      this.maxParticles = 420;
+      this.maxParticles = 300;
       this.maxRipples = 24;
       this._plumeAcc = 0;
+      this._isClean = false;
 
       if (this.canvas) {
         const initW = this.canvas.clientWidth || this.canvas.width || 800;
@@ -344,11 +345,15 @@
     resize(w, h) {
       const safeW = Math.max(1, Math.round(Number.isFinite(w) ? w : 1));
       const safeH = Math.max(1, Math.round(Number.isFinite(h) ? h : 1));
-      const dpr = clamp(window.devicePixelRatio || 1, 1, 2);
+      const isCompact = Math.min(safeW, safeH) <= 768;
+      const dprCap = isCompact ? 1.5 : 1.75;
+      const dpr = clamp((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 1, dprCap);
 
       this.width = safeW;
       this.height = safeH;
       this.dpr = dpr;
+      this.maxParticles = isCompact ? 180 : 300;
+      this._isClean = false;
 
       if (this.canvas) {
         this.canvas.width = Math.round(safeW * dpr);
@@ -508,11 +513,12 @@
         ? samplePoints
         : null;
 
-      const targetSparks = 96;
+      const targetSparks = this.width <= 768 ? 58 : 88;
+      const maxSpawned = targetSparks + 10;
       if (pts) {
         const stride = Math.max(1, Math.floor(pts.length / targetSparks));
         let spawned = 0;
-        for (let i = 0; i < pts.length && spawned < 110; i += stride) {
+        for (let i = 0; i < pts.length && spawned < maxSpawned; i += stride) {
           const pt = pts[i];
           let lx = 0;
           let ly = 0;
@@ -549,8 +555,9 @@
           spawned += 1;
         }
       } else {
-        for (let i = 0; i < 64; i++) {
-          const angle = (i / 64) * Math.PI * 2 + rand(-0.08, 0.08);
+        const ringCount = this.width <= 768 ? 44 : 64;
+        for (let i = 0; i < ringCount; i++) {
+          const angle = (i / ringCount) * Math.PI * 2 + rand(-0.08, 0.08);
           const r = safeRadius * rand(0.55, 0.98);
           const px = safeCx + Math.cos(angle) * r;
           const py = safeCy + Math.sin(angle) * r;
@@ -608,6 +615,70 @@
         color: secondaryColor,
         additive: !isLight,
       });
+    }
+
+    triggerResonanceRipple(cx, cy, radiusPx, theme) {
+      const t = resolveTheme(theme);
+      const safeCx = Number.isFinite(cx) ? cx : this.width * 0.5;
+      const safeCy = Number.isFinite(cy) ? cy : this.height * 0.5;
+      const safeRadius = Number.isFinite(radiusPx) && radiusPx > 0
+        ? radiusPx
+        : Math.min(this.width, this.height) * 0.28;
+      const isLight = Boolean(t.isLightPaper);
+
+      this._pushRipple({
+        x: safeCx,
+        y: safeCy,
+        startR: safeRadius * 0.72,
+        r: safeRadius * 0.72,
+        maxR: safeRadius * 1.48,
+        age: 0,
+        life: 0.72,
+        lineWidth: 1.4,
+        alpha: isLight ? 0.24 : 0.42,
+        color: isLight ? '#24272d' : (t.crestStroke || t.accentHex || '#ffe7a8'),
+        additive: !isLight,
+      });
+    }
+
+    triggerSecretBurst(cx, cy, radiusPx, samplePoints, theme) {
+      this.triggerBurst(cx, cy, radiusPx, samplePoints, theme);
+
+      const t = resolveTheme(theme);
+      const safeCx = Number.isFinite(cx) ? cx : this.width * 0.5;
+      const safeCy = Number.isFinite(cy) ? cy : this.height * 0.5;
+      const safeRadius = Number.isFinite(radiusPx) && radiusPx > 0
+        ? radiusPx
+        : Math.min(this.width, this.height) * 0.28;
+      const isLight = Boolean(t.isLightPaper);
+
+      this._pushRipple({
+        x: safeCx,
+        y: safeCy,
+        startR: safeRadius * 0.2,
+        r: safeRadius * 0.2,
+        maxR: safeRadius * 2.65,
+        age: 0,
+        life: 1.45,
+        lineWidth: 2.0,
+        alpha: isLight ? 0.32 : 0.65,
+        color: t.crestStroke || '#ffe7a8',
+        additive: !isLight,
+      });
+
+      const sparkCount = 14;
+      for (let i = 0; i < sparkCount; i++) {
+        const angle = (i / sparkCount) * Math.PI * 2;
+        const r = safeRadius * 1.06;
+        const px = safeCx + Math.cos(angle) * r;
+        const py = safeCy + Math.sin(angle) * r;
+        const speed = rand(95, 220);
+        this._spawnThemedParticle(t, px, py, Math.cos(angle) * speed, Math.sin(angle) * speed, {
+          forceKind: t.id === 'gold' ? 'fleck' : t.id === 'indigo' ? 'starlight' : undefined,
+          sizeScale: 1.15,
+          lifeScale: 1.25,
+        });
+      }
     }
 
     emitPlumeSparks(cx, bottomY, theme, mode, dt, power) {
@@ -934,6 +1005,18 @@
 
     render(timeSec, theme) {
       if (!this.ctx) return;
+      if (this.particles.length === 0 && this.ripples.length === 0) {
+        if (this._isClean) return;
+        const cleanCtx = this.ctx;
+        cleanCtx.save();
+        cleanCtx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+        cleanCtx.clearRect(0, 0, this.width, this.height);
+        cleanCtx.restore();
+        this._isClean = true;
+        return;
+      }
+      this._isClean = false;
+
       const t = resolveTheme(theme);
       const safeTime = Number.isFinite(timeSec) ? timeSec : 0;
       const ctx = this.ctx;

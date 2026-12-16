@@ -198,7 +198,17 @@ body.is-zen .kamon-stage {
   border-radius: 50%;
   background: var(--aura-glow);
   pointer-events: none;
+  will-change: transform, opacity;
   transition: background 0.45s ease;
+}
+
+body.is-secret-crest .kamon-aura {
+  inset: -18%;
+  opacity: 1;
+}
+
+body.is-secret-crest .stage-crest-name {
+  color: var(--accent-strong);
 }
 
 .kamon-svg {
@@ -207,7 +217,7 @@ body.is-zen .kamon-stage {
   height: 100%;
   overflow: visible;
   filter: var(--crest-shadow);
-  transition: filter 0.35s ease;
+  will-change: transform;
 }
 
 /* Top-Left Brand & Crest Stamp Overlay */
@@ -1289,6 +1299,105 @@ input[type="range"]::-moz-range-thumb {
 body.theme-sumi .gallery-mini-btn.is-danger:hover,
 body[data-theme="sumi"] .gallery-mini-btn.is-danger:hover {
   color: #9e2418;
+}
+
+/* Koyomi Today Card */
+.koyomi-btn {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease, transform 0.12s ease;
+}
+
+.koyomi-btn:hover {
+  border-color: var(--accent);
+  background: var(--panel-bg-elevated);
+}
+
+.koyomi-btn:active {
+  transform: scale(0.99);
+}
+
+.koyomi-btn-title {
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent-strong);
+}
+
+.koyomi-btn-desc {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+/* Codex Progress & Secret Crest Grid */
+.codex-progress-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-bottom: 9px;
+}
+
+.secret-codex-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.secret-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 8px 5px;
+  border-radius: 9px;
+  border: 1px dashed var(--panel-border);
+  background: transparent;
+  color: var(--text-muted);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, transform 0.12s ease;
+}
+
+.secret-slot:hover {
+  border-color: var(--accent-border);
+  color: var(--text-secondary);
+}
+
+.secret-slot.is-discovered {
+  border-style: solid;
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.secret-slot.is-discovered:hover {
+  border-color: var(--accent);
+}
+
+.secret-slot-icon {
+  font-size: 13px;
+  line-height: 1.1;
+}
+
+.secret-slot-label {
+  font-family: var(--font-serif);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 /* Toast */
