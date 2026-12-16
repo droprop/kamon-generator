@@ -65,7 +65,6 @@ interface MontsuzuriNamespace {
   };
   FluidInk?: new (canvas: HTMLCanvasElement | null) => {
     backend: string | null;
-    jacobiIterations: number;
     settings: { dissipation: number; curl: number; bloomIntensity: number; viscosity: number };
     init: () => boolean;
     getBackendName: () => string;
@@ -77,8 +76,6 @@ interface MontsuzuriNamespace {
     clear: () => void;
   };
   FXLayer?: new (canvas: HTMLCanvasElement | null) => {
-    dpr: number;
-    maxParticles: number;
     particles: Array<{ x: number; y: number; age: number; life: number }>;
     ripples: Array<{ r: number; age: number; life: number }>;
     clear?: () => void;

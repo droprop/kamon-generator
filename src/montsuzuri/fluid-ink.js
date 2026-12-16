@@ -1110,16 +1110,7 @@ void main() {
         bloomIntensity: 0.78,
         viscosity: 0.15,
       };
-      this.jacobiIterations = 14;
       this.lastInkMode = 0;
-      this._renderCfg = {
-        inkMode: 0,
-        bgTopRgb: [0.045, 0.04, 0.06],
-        bgBotRgb: [0.014, 0.012, 0.02],
-        bloomIntensity: 0.78,
-        caustics: false,
-        heatGlow: false,
-      };
 
       // WebGL2 resources
       this.formats = null;
@@ -1369,31 +1360,27 @@ void main() {
       const canvasW = Math.max(1, (this.gl && this.gl.drawingBufferWidth) || this.canvas.width || this.width);
       const canvasH = Math.max(1, (this.gl && this.gl.drawingBufferHeight) || this.canvas.height || this.height);
       const aspect = canvasW / canvasH;
-      const isCompact = Math.min(canvasW, canvasH) <= 768;
-      const simBase = isCompact ? 128 : 192;
-      const dyeMax = isCompact ? 480 : 680;
-      this.jacobiIterations = isCompact ? 12 : 14;
 
       let simW;
       let simH;
       if (aspect >= 1) {
-        simH = simBase;
+        simH = SIM_BASE_RES;
         simW = clamp(Math.round(simH * aspect), 64, 512);
       } else {
-        simW = simBase;
+        simW = SIM_BASE_RES;
         simH = clamp(Math.round(simW / aspect), 64, 512);
       }
 
       const shortCanvas = Math.min(canvasW, canvasH);
-      const dyeShort = clamp(Math.round(shortCanvas), 280, dyeMax);
+      const dyeShort = clamp(Math.round(shortCanvas), 320, DYE_MAX_SHORT_SIDE);
       let dyeW;
       let dyeH;
       if (aspect >= 1) {
         dyeH = dyeShort;
-        dyeW = clamp(Math.round(dyeH * aspect), 280, 1440);
+        dyeW = clamp(Math.round(dyeH * aspect), 320, 1536);
       } else {
         dyeW = dyeShort;
-        dyeH = clamp(Math.round(dyeW / aspect), 280, 1440);
+        dyeH = clamp(Math.round(dyeW / aspect), 320, 1536);
       }
 
       return {
@@ -1629,7 +1616,7 @@ void main() {
       gl.uniform1i(p.divergence.uniforms.uVelocity, f.velocity.read.attach(0));
       this._blit(f.divergence);
 
-      // 4. Pressure warm-start & Jacobi (adaptive iterations)
+      // 4. Pressure warm-start & Jacobi (18 iterations)
       gl.useProgram(p.clear.program);
       gl.uniform1i(p.clear.uniforms.uTexture, f.pressure.read.attach(0));
       gl.uniform1f(p.clear.uniforms.uValue, 0.8);
@@ -1639,8 +1626,7 @@ void main() {
       gl.useProgram(p.pressure.program);
       gl.uniform2f(p.pressure.uniforms.uTexelSize, simTx, simTy);
       gl.uniform1i(p.pressure.uniforms.uDivergence, f.divergence.attach(1));
-      const jacobiCount = this.jacobiIterations || JACOBI_ITERATIONS;
-      for (let i = 0; i < jacobiCount; i++) {
+      for (let i = 0; i < JACOBI_ITERATIONS; i++) {
         gl.uniform1i(p.pressure.uniforms.uPressure, f.pressure.read.attach(0));
         this._blit(f.pressure.write);
         f.pressure.swap();
@@ -1707,14 +1693,14 @@ void main() {
       const caustics = opts.caustics !== undefined ? Boolean(opts.caustics) : theme.id === 'indigo';
       const heatGlow = opts.heatGlow !== undefined ? Boolean(opts.heatGlow) : theme.id === 'crimson';
 
-      const cfg = this._renderCfg;
-      cfg.inkMode = inkMode;
-      cfg.bgTopRgb = bgTopRgb;
-      cfg.bgBotRgb = bgBotRgb;
-      cfg.bloomIntensity = bloomIntensity;
-      cfg.caustics = caustics;
-      cfg.heatGlow = heatGlow;
-      return cfg;
+      return {
+        inkMode,
+        bgTopRgb,
+        bgBotRgb,
+        bloomIntensity,
+        caustics,
+        heatGlow,
+      };
     }
 
     render(timeSec, options) {

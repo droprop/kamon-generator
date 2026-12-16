@@ -330,10 +330,9 @@
       this.dpr = 1;
       this.particles = [];
       this.ripples = [];
-      this.maxParticles = 300;
+      this.maxParticles = 420;
       this.maxRipples = 24;
       this._plumeAcc = 0;
-      this._isClean = false;
 
       if (this.canvas) {
         const initW = this.canvas.clientWidth || this.canvas.width || 800;
@@ -345,15 +344,11 @@
     resize(w, h) {
       const safeW = Math.max(1, Math.round(Number.isFinite(w) ? w : 1));
       const safeH = Math.max(1, Math.round(Number.isFinite(h) ? h : 1));
-      const isCompact = Math.min(safeW, safeH) <= 768;
-      const dprCap = isCompact ? 1.5 : 1.75;
-      const dpr = clamp((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 1, dprCap);
+      const dpr = clamp(window.devicePixelRatio || 1, 1, 2);
 
       this.width = safeW;
       this.height = safeH;
       this.dpr = dpr;
-      this.maxParticles = isCompact ? 180 : 300;
-      this._isClean = false;
 
       if (this.canvas) {
         this.canvas.width = Math.round(safeW * dpr);
@@ -513,12 +508,11 @@
         ? samplePoints
         : null;
 
-      const targetSparks = this.width <= 768 ? 56 : 84;
-      const maxSpawned = targetSparks + 10;
+      const targetSparks = 96;
       if (pts) {
         const stride = Math.max(1, Math.floor(pts.length / targetSparks));
         let spawned = 0;
-        for (let i = 0; i < pts.length && spawned < maxSpawned; i += stride) {
+        for (let i = 0; i < pts.length && spawned < 110; i += stride) {
           const pt = pts[i];
           let lx = 0;
           let ly = 0;
@@ -555,9 +549,8 @@
           spawned += 1;
         }
       } else {
-        const ringCount = this.width <= 768 ? 44 : 64;
-        for (let i = 0; i < ringCount; i++) {
-          const angle = (i / ringCount) * Math.PI * 2 + rand(-0.08, 0.08);
+        for (let i = 0; i < 64; i++) {
+          const angle = (i / 64) * Math.PI * 2 + rand(-0.08, 0.08);
           const r = safeRadius * rand(0.55, 0.98);
           const px = safeCx + Math.cos(angle) * r;
           const py = safeCy + Math.sin(angle) * r;
@@ -941,18 +934,6 @@
 
     render(timeSec, theme) {
       if (!this.ctx) return;
-      if (this.particles.length === 0 && this.ripples.length === 0) {
-        if (this._isClean) return;
-        const cleanCtx = this.ctx;
-        cleanCtx.save();
-        cleanCtx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-        cleanCtx.clearRect(0, 0, this.width, this.height);
-        cleanCtx.restore();
-        this._isClean = true;
-        return;
-      }
-      this._isClean = false;
-
       const t = resolveTheme(theme);
       const safeTime = Number.isFinite(timeSec) ? timeSec : 0;
       const ctx = this.ctx;
