@@ -205,7 +205,6 @@
       seedText: typeof p.seedText === 'string' && p.seedText.trim() ? p.seedText.trim() : '紋綴',
       theme: typeof p.theme === 'string' && THEMES[p.theme] ? p.theme : 'gold',
       plumeMode: typeof p.plumeMode === 'string' ? p.plumeMode : 'smolder',
-      secretId: typeof p.secretId === 'string' && p.secretId.trim() ? p.secretId.trim() : null,
     };
   }
 
@@ -1362,11 +1361,11 @@
         `<clipPath id="${clipId}" clip-rule="evenodd"><path d="${clipD}"/></clipPath>`
       );
 
-      // Wave radius driven cleanly with generous negative space
-      const densityFactor = clamp(6 / sym, 0.82, 1.22);
-      const wf = R * 0.62 * densityFactor;
-      const dxHalf = wf * 0.94;
-      const dy = wf * 0.64;
+      // Wave radius driven subtly by symmetry
+      const densityFactor = clamp(6 / sym, 0.72, 1.38);
+      const wf = R * 0.42 * densityFactor;
+      const dxHalf = wf * 0.92;
+      const dy = wf * 0.60;
 
       // Exact visible arc interval on upper wave circle (cx, cy, r) not occluded by lower-row fans
       function visibleWaveArc(cx, cy, r) {
@@ -1377,8 +1376,8 @@
         ];
         // Test along upper arc -180..0 (9 o'clock through 12 o'clock to 3 o'clock)
         const steps = 48;
-        let firstVis = null;
-        let lastVis = null;
+        let firstVis = -1;
+        let lastVis = -1;
         for (let s = 0; s <= steps; s++) {
           const deg = -180 + (180 * s) / steps;
           const rad = deg * DEG2RAD; // standard SVG angle where -90 is up
@@ -1393,11 +1392,11 @@
             }
           }
           if (!hidden) {
-            if (firstVis === null) firstVis = deg;
+            if (firstVis < 0) firstVis = deg;
             lastVis = deg;
           }
         }
-        if (firstVis === null || lastVis === null || lastVis - firstVis < 6) return '';
+        if (firstVis < 0 || lastVis - firstVis < 6) return '';
         const a0 = firstVis * DEG2RAD;
         const a1 = lastVis * DEG2RAD;
         const p0 = { x: cx + r * Math.cos(a0), y: cy + r * Math.sin(a0) };
@@ -1409,10 +1408,10 @@
       const rowCount = Math.ceil((rClip * 2.4) / dy) + 2;
       const colCount = Math.ceil((rClip * 2.4) / (dxHalf * 2)) + 2;
       const startY = -rClip - wf * 0.2;
-      const ringFracs = ctx.doubleLayer ? [0.94, 0.68, 0.42] : [0.92, 0.62, 0.34];
+      const ringFracs = ctx.doubleLayer ? [0.95, 0.74, 0.53, 0.32] : [0.94, 0.66, 0.38];
       const waveSw = ctx.isOutline
-        ? Math.max(1.1, ctx.sw * 0.72)
-        : clamp(wf * 0.115, 2.2, 4.6);
+        ? Math.max(1.0, ctx.sw * 0.72)
+        : clamp(wf * (ctx.doubleLayer ? 0.11 : 0.145), 2.0, 4.6);
 
       for (let row = 0; row <= rowCount; row++) {
         const cy = startY + row * dy;
@@ -1425,6 +1424,12 @@
             const dArc = visibleWaveArc(cx, cy, rArc);
             if (dArc) {
               waves += `<path d="${dArc}" ${strokeAttrs(ctx.isOutline ? ctx.strokeCol : ctx.fillCol, waveSw)}/>`;
+            }
+          }
+          if (!ctx.isOutline) {
+            const dInner = visibleWaveArc(cx, cy, wf * 0.14);
+            if (dInner) {
+              waves += `<path d="${dInner}" ${strokeAttrs(ctx.fillCol, waveSw * 0.9)}/>`;
             }
           }
         }
@@ -1750,18 +1755,6 @@
   };
 
   function buildCrestMetadata(params, theme) {
-    const K = M.Koyomi;
-    const secret = params.secretId && K && typeof K.getSecretById === 'function'
-      ? K.getSecretById(params.secretId)
-      : null;
-    if (secret) {
-      return {
-        crestName: secret.nameJa,
-        readingNote: `秘紋 ・ ${secret.reading}`,
-        originStory: secret.story,
-      };
-    }
-
     const motifObj = findById(MOTIFS, params.motif, 'tomoe');
     const frameObj = findById(FRAMES, params.frame, 'maru');
     const coreObj = findById(CORES, params.core, 'none');
@@ -1927,7 +1920,7 @@
     asa: [6, 6, 8],
     uroko: [3, 3, 3, 4, 6],
     takanoha: [2, 2, 2, 3, 4],
-    kiku: [8, 10, 12],
+    kiku: [12, 16, 16, 20, 24],
     seigaiha: [4, 6, 6, 8],
     shippo: [4, 4, 4, 6],
     tsuru: [2, 2, 2, 3],
@@ -1937,9 +1930,9 @@
     const motifObj = MOTIFS[Math.floor(rng() * MOTIFS.length)] || { id: 'tomoe', defaultSymmetry: 3 };
     const frameObj = FRAMES[Math.floor(rng() * FRAMES.length)] || { id: 'maru' };
     const corePool =
-      motifObj.id === 'seigaiha' || motifObj.id === 'tsuru' || motifObj.id === 'kiku' || motifObj.id === 'asa'
-        ? ['none']
-        : ['none', 'none', 'none', 'none', 'hoshi', 'hanabishi', 'kotomoe'];
+      motifObj.id === 'seigaiha' || motifObj.id === 'tsuru'
+        ? ['none', 'none', 'none', 'hoshi', 'kotomoe']
+        : ['none', 'none', 'hoshi', 'hanabishi', 'kotomoe', 'ken', 'kikusin'];
     const coreId = corePool[Math.floor(rng() * corePool.length)];
 
     const symPool = SYMMETRY_POOLS[motifObj.id] || [motifObj.defaultSymmetry || 4];
@@ -1950,16 +1943,17 @@
       typeof keepThemeId === 'string' && THEMES[keepThemeId]
         ? keepThemeId
         : themeKeys[Math.floor(rng() * themeKeys.length)] || 'gold';
+    const themeObj = THEMES[themeId] || THEMES.gold;
 
     const style = rng() < 0.72 ? 'solid' : 'outline';
     const addSwords =
       motifObj.id === 'katabami' || motifObj.id === 'ume'
-        ? rng() < 0.25
-        : false;
+        ? rng() < 0.45
+        : rng() < 0.16;
     const doubleLayer =
-      !addSwords && motifObj.id !== 'seigaiha' && motifObj.id !== 'asa' && motifObj.id !== 'kiku'
-        ? rng() < 0.12
-        : false;
+      motifObj.id === 'kiku' || motifObj.id === 'sakura' || motifObj.id === 'kikko'
+        ? rng() < 0.55
+        : rng() < 0.28;
 
     const rotPool = [0, 0, 0, 0, 15, -15, 30, -30, 45];
     const rotation =
@@ -1969,12 +1963,11 @@
 
     const scale = Number((0.88 + rng() * 0.08).toFixed(2));
     const strokeWidth = Number((2.2 + rng() * 1.4).toFixed(1));
+    const plumeOptions = PLUME_MODES.map((pm) => pm.id).filter((id) => id !== 'none');
     const plumeMode =
-      themeId === 'crimson' && rng() < 0.35
-        ? 'eruption'
-        : rng() < 0.72
-          ? 'smolder'
-          : 'contour';
+      rng() < 0.55 && themeObj && themeObj.defaultPlume
+        ? themeObj.defaultPlume
+        : plumeOptions[Math.floor(rng() * plumeOptions.length)] || 'smolder';
 
     return {
       motif: motifObj.id,
@@ -1991,19 +1984,11 @@
       seedText: seedText,
       theme: themeId,
       plumeMode: plumeMode,
-      secretId: null,
     };
   }
 
   function fromSeedText(text, keepThemeId) {
     const clean = typeof text === 'string' && text.trim() ? text.trim() : '紋綴';
-    const K = M.Koyomi;
-    if (K && typeof K.matchSecretKeyword === 'function' && typeof K.buildSecretParams === 'function') {
-      const secret = K.matchSecretKeyword(clean);
-      if (secret) {
-        return K.buildSecretParams(secret, clean);
-      }
-    }
     const seed = hashString(clean);
     const rng = mulberry32(seed);
     return buildHarmoniousParams(rng, clean, keepThemeId);

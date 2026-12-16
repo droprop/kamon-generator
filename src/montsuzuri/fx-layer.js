@@ -330,10 +330,9 @@
       this.dpr = 1;
       this.particles = [];
       this.ripples = [];
-      this.maxParticles = 300;
+      this.maxParticles = 420;
       this.maxRipples = 24;
       this._plumeAcc = 0;
-      this._isClean = false;
 
       if (this.canvas) {
         const initW = this.canvas.clientWidth || this.canvas.width || 800;
@@ -345,15 +344,11 @@
     resize(w, h) {
       const safeW = Math.max(1, Math.round(Number.isFinite(w) ? w : 1));
       const safeH = Math.max(1, Math.round(Number.isFinite(h) ? h : 1));
-      const isCompact = Math.min(safeW, safeH) <= 768;
-      const dprCap = isCompact ? 1.5 : 1.75;
-      const dpr = clamp((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 1, dprCap);
+      const dpr = clamp(window.devicePixelRatio || 1, 1, 2);
 
       this.width = safeW;
       this.height = safeH;
       this.dpr = dpr;
-      this.maxParticles = isCompact ? 180 : 300;
-      this._isClean = false;
 
       if (this.canvas) {
         this.canvas.width = Math.round(safeW * dpr);
@@ -513,12 +508,11 @@
         ? samplePoints
         : null;
 
-      const targetSparks = this.width <= 768 ? 24 : 38;
-      const maxSpawned = targetSparks + 6;
+      const targetSparks = 96;
       if (pts) {
         const stride = Math.max(1, Math.floor(pts.length / targetSparks));
         let spawned = 0;
-        for (let i = 0; i < pts.length && spawned < maxSpawned; i += stride) {
+        for (let i = 0; i < pts.length && spawned < 110; i += stride) {
           const pt = pts[i];
           let lx = 0;
           let ly = 0;
@@ -555,9 +549,8 @@
           spawned += 1;
         }
       } else {
-        const ringCount = this.width <= 768 ? 22 : 34;
-        for (let i = 0; i < ringCount; i++) {
-          const angle = (i / ringCount) * Math.PI * 2 + rand(-0.08, 0.08);
+        for (let i = 0; i < 64; i++) {
+          const angle = (i / 64) * Math.PI * 2 + rand(-0.08, 0.08);
           const r = safeRadius * rand(0.55, 0.98);
           const px = safeCx + Math.cos(angle) * r;
           const py = safeCy + Math.sin(angle) * r;
@@ -570,7 +563,7 @@
       }
 
       // Subtle inner core particles radiating from center
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 16; i++) {
         const angle = rand(0, Math.PI * 2);
         const speed = rand(40, 140);
         this._spawnThemedParticle(
@@ -593,11 +586,11 @@
         y: safeCy,
         startR: safeRadius * 0.45,
         r: safeRadius * 0.45,
-        maxR: safeRadius * 1.75,
+        maxR: safeRadius * 2.15,
         age: 0,
         life: 0.92,
-        lineWidth: 2.0,
-        alpha: isLight ? 0.22 : 0.36,
+        lineWidth: 2.5,
+        alpha: isLight ? 0.34 : 0.62,
         color: primaryColor,
         additive: !isLight,
       });
@@ -607,62 +600,12 @@
         y: safeCy,
         startR: safeRadius * 0.28,
         r: safeRadius * 0.28,
-        maxR: safeRadius * 1.32,
+        maxR: safeRadius * 1.55,
         age: 0,
-        life: 1.15,
-        lineWidth: 1.3,
-        alpha: isLight ? 0.16 : 0.26,
+        life: 1.22,
+        lineWidth: 1.5,
+        alpha: isLight ? 0.28 : 0.48,
         color: secondaryColor,
-        additive: !isLight,
-      });
-    }
-
-    triggerResonanceRipple(cx, cy, radiusPx, theme) {
-      const t = resolveTheme(theme);
-      const safeCx = Number.isFinite(cx) ? cx : this.width * 0.5;
-      const safeCy = Number.isFinite(cy) ? cy : this.height * 0.5;
-      const safeRadius = Number.isFinite(radiusPx) && radiusPx > 0
-        ? radiusPx
-        : Math.min(this.width, this.height) * 0.28;
-      const isLight = Boolean(t.isLightPaper);
-
-      this._pushRipple({
-        x: safeCx,
-        y: safeCy,
-        startR: safeRadius * 0.72,
-        r: safeRadius * 0.72,
-        maxR: safeRadius * 1.48,
-        age: 0,
-        life: 0.72,
-        lineWidth: 1.4,
-        alpha: isLight ? 0.24 : 0.42,
-        color: isLight ? '#24272d' : (t.crestStroke || t.accentHex || '#ffe7a8'),
-        additive: !isLight,
-      });
-    }
-
-    triggerSecretBurst(cx, cy, radiusPx, samplePoints, theme) {
-      this.triggerBurst(cx, cy, radiusPx, samplePoints, theme);
-
-      const t = resolveTheme(theme);
-      const safeCx = Number.isFinite(cx) ? cx : this.width * 0.5;
-      const safeCy = Number.isFinite(cy) ? cy : this.height * 0.5;
-      const safeRadius = Number.isFinite(radiusPx) && radiusPx > 0
-        ? radiusPx
-        : Math.min(this.width, this.height) * 0.28;
-      const isLight = Boolean(t.isLightPaper);
-
-      this._pushRipple({
-        x: safeCx,
-        y: safeCy,
-        startR: safeRadius * 0.35,
-        r: safeRadius * 0.35,
-        maxR: safeRadius * 2.05,
-        age: 0,
-        life: 1.35,
-        lineWidth: 1.3,
-        alpha: isLight ? 0.18 : 0.28,
-        color: t.crestStroke || '#ffe7a8',
         additive: !isLight,
       });
     }
@@ -677,42 +620,42 @@
       const safePower = clamp(Number.isFinite(power) ? power : 1.0, 0, 3.0);
       if (safePower <= 0.01) return;
 
-      let rate = 7;
+      let rate = 16;
       let spreadX = Math.max(40, Math.min(this.width, this.height) * 0.16);
       let spreadY = 18;
       let minVy = -110;
       let maxVy = -50;
       let vxRange = 28;
-      let sizeScale = 0.90;
+      let sizeScale = 0.92;
       let lifeScale = 1.0;
 
       if (mode === 'eruption') {
-        rate = 20;
+        rate = 46;
         spreadX = Math.max(48, Math.min(this.width, this.height) * 0.19);
         spreadY = 24;
-        minVy = -220;
-        maxVy = -105;
-        vxRange = 46;
-        sizeScale = 1.02;
+        minVy = -250;
+        maxVy = -115;
+        vxRange = 54;
+        sizeScale = 1.08;
         lifeScale = 0.92;
       } else if (mode === 'contour') {
-        rate = 6;
+        rate = 14;
         spreadX = Math.max(64, Math.min(this.width, this.height) * 0.24);
         spreadY = Math.max(36, Math.min(this.width, this.height) * 0.16);
-        minVy = -50;
-        maxVy = -14;
-        vxRange = 22;
-        sizeScale = 0.80;
+        minVy = -55;
+        maxVy = -16;
+        vxRange = 26;
+        sizeScale = 0.82;
         lifeScale = 1.25;
       } else {
         // 'smolder'
-        rate = 7;
+        rate = 18;
         spreadX = Math.max(44, Math.min(this.width, this.height) * 0.15);
         spreadY = 16;
-        minVy = -100;
-        maxVy = -42;
-        vxRange = 24;
-        sizeScale = 0.85;
+        minVy = -115;
+        maxVy = -45;
+        vxRange = 28;
+        sizeScale = 0.88;
         lifeScale = 1.1;
       }
 
@@ -991,18 +934,6 @@
 
     render(timeSec, theme) {
       if (!this.ctx) return;
-      if (this.particles.length === 0 && this.ripples.length === 0) {
-        if (this._isClean) return;
-        const cleanCtx = this.ctx;
-        cleanCtx.save();
-        cleanCtx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-        cleanCtx.clearRect(0, 0, this.width, this.height);
-        cleanCtx.restore();
-        this._isClean = true;
-        return;
-      }
-      this._isClean = false;
-
       const t = resolveTheme(theme);
       const safeTime = Number.isFinite(timeSec) ? timeSec : 0;
       const ctx = this.ctx;

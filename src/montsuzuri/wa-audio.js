@@ -81,7 +81,6 @@
       this._lastBrushMs = 0;
       this._brushCooldownMs = 120;
       this._lastClickMs = 0;
-      this._lastResonanceMs = 0;
       this._suspendTimer = null;
       this._enablePromise = null;
       this._chordCursor = 0;
@@ -774,53 +773,6 @@
       osc2.start(now);
       osc1.stop(now + dur + 0.005);
       osc2.stop(now + dur + 0.005);
-    }
-
-    playResonanceNote(nx = 0.5, ny = 0.5, themeId = 'gold') {
-      if (!this._isReady()) return;
-
-      const nowMs = performance.now();
-      if (nowMs - this._lastResonanceMs < 185) return;
-      this._lastResonanceMs = nowMs;
-
-      const profile = THEME_PROFILES[themeId] || THEME_PROFILES.gold;
-      const scale = profile.scale || RITSU;
-      const safeNx = clamp(Number.isFinite(nx) ? nx : 0.5, 0, 1);
-      const safeNy = clamp(Number.isFinite(ny) ? ny : 0.5, 0, 1);
-      const heightRatio = 1 - safeNy;
-      const idx = clamp(Math.floor(heightRatio * scale.length), 0, scale.length - 1);
-      const freq = midiToHz(scale[idx] + 12);
-      const pan = (safeNx * 2 - 1) * 0.55;
-      const now = this.ctx.currentTime + 0.004;
-
-      this._playKotoPluck(now, freq, profile.kotoBright * 0.9, pan, 0.052, 0);
-      if (heightRatio > 0.45) {
-        this._playSuzuBell(now + 0.04, freq * 2, pan, 0.022 * (profile.suzuLevel / 0.24));
-      }
-    }
-
-    playRareFanfare(themeId = 'gold') {
-      if (!this._isReady()) return;
-
-      const profile = THEME_PROFILES[themeId] || THEME_PROFILES.gold;
-      const scale = profile.scale || RITSU;
-      const now = this.ctx.currentTime + 0.01;
-
-      this._playTaikoThump(now, profile.taikoHz, 0.28);
-
-      const offsets = [0, 2, 4, 5, 7, 9];
-      for (let i = 0; i < offsets.length; i++) {
-        const midi = scale[Math.min(scale.length - 1, offsets[i])] + (i >= 4 ? 12 : 0);
-        const freq = midiToHz(midi);
-        const t = now + 0.02 + i * 0.075;
-        const pan = ((i / (offsets.length - 1)) * 2 - 1) * 0.5;
-        this._playKotoPluck(t, freq, profile.kotoBright, pan, 0.12 - i * 0.008, i === 2 ? -20 : 0);
-      }
-
-      const bellBase = scale[Math.min(scale.length - 1, 5)] + 12;
-      this._playSuzuBell(now + 0.14, midiToHz(bellBase), -0.32, 0.05 * (profile.suzuLevel / 0.24));
-      this._playSuzuBell(now + 0.28, midiToHz(bellBase + 4), 0.28, 0.045 * (profile.suzuLevel / 0.24));
-      this._playSuzuBell(now + 0.44, midiToHz(bellBase + 12), 0.0, 0.04 * (profile.suzuLevel / 0.24));
     }
   }
 

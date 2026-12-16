@@ -230,18 +230,6 @@
               </div>
             </div>
 
-            <!-- Today's Koyomi Microseason -->
-            <div class="control-block">
-              <div class="block-head">
-                <span class="block-title">今日の暦紋（七十二候・月齢）</span>
-                <span id="panel-koyomi-moon" class="block-sub">月齢</span>
-              </div>
-              <button id="btn-today-koyomi" type="button" class="koyomi-btn">
-                <span id="panel-koyomi-title" class="koyomi-btn-title">今日の暦紋を呼び出す</span>
-                <span id="panel-koyomi-desc" class="koyomi-btn-desc">季節の移ろいと月齢から紡がれる本日の一紋</span>
-              </button>
-            </div>
-
             <!-- Presets -->
             <div class="control-block">
               <div class="block-head">
@@ -385,17 +373,17 @@
               <div class="slider-field">
                 <div class="slider-label-row">
                   <label for="range-bloom">光の滲み <small class="tech-key">bloomIntensity</small></label>
-                  <span id="val-bloom" class="slider-val">0.48</span>
+                  <span id="val-bloom" class="slider-val">0.78</span>
                 </div>
-                <input id="range-bloom" type="range" min="0" max="1.50" step="0.02" value="0.48" />
+                <input id="range-bloom" type="range" min="0" max="1.50" step="0.02" value="0.78" />
               </div>
 
               <div class="slider-field">
                 <div class="slider-label-row">
                   <label for="range-plume-power">噴出の強さ <small class="tech-key">plumePower</small></label>
-                  <span id="val-plume-power" class="slider-val">0.70</span>
+                  <span id="val-plume-power" class="slider-val">1.00</span>
                 </div>
-                <input id="range-plume-power" type="range" min="0.20" max="2.00" step="0.05" value="0.70" />
+                <input id="range-plume-power" type="range" min="0.20" max="2.00" step="0.05" value="1.00" />
               </div>
 
               <button id="btn-panel-audio" type="button" class="action-btn action-btn-full" aria-pressed="false">
@@ -438,15 +426,6 @@
                   📋 パラメータJSONをコピー
                 </button>
               </div>
-            </div>
-
-            <div id="codex-block" class="control-block">
-              <div class="block-head">
-                <span class="block-title">紋図鑑（秘紋・収集記録）</span>
-                <span id="codex-summary" class="block-sub">主紋 0/12 ・ 秘紋 0/6</span>
-              </div>
-              <div id="codex-progress-meta" class="codex-progress-meta">暦の足跡：1日</div>
-              <div id="secret-codex-grid" class="secret-codex-grid"></div>
             </div>
 
             <div class="control-block">

@@ -20,7 +20,7 @@
       particleColors: ['#ffe69c', '#e6b84c', '#fff3cc', '#b8862d'],
       defaultDissipation: 0.72,
       defaultCurl: 30,
-      defaultBloom: 0.48,
+      defaultBloom: 0.78,
       defaultPlume: 'smolder',
     },
     crimson: {
@@ -41,7 +41,7 @@
       particleColors: ['#ffdf8e', '#ff7b3b', '#ff3e1d', '#ffd2b3'],
       defaultDissipation: 0.92,
       defaultCurl: 36,
-      defaultBloom: 0.60,
+      defaultBloom: 0.95,
       defaultPlume: 'eruption',
     },
     sumi: {
@@ -62,7 +62,7 @@
       particleColors: ['#2a2c30', '#50555e', '#9a3628', '#15171a'],
       defaultDissipation: 0.42,
       defaultCurl: 24,
-      defaultBloom: 0.22,
+      defaultBloom: 0.28,
       defaultPlume: 'contour',
     },
     indigo: {
@@ -83,7 +83,7 @@
       particleColors: ['#e8f8ff', '#7fd8ff', '#45a8ff', '#a8ffea'],
       defaultDissipation: 0.65,
       defaultCurl: 26,
-      defaultBloom: 0.46,
+      defaultBloom: 0.72,
       defaultPlume: 'smolder',
     },
   };

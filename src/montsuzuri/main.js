@@ -40,10 +40,7 @@
   };
 
   const { clamp, rand } = UTIL;
-  const KOYOMI = M.Koyomi || null;
-  const SECRET_CRESTS = Array.isArray(M.SECRET_CRESTS) ? M.SECRET_CRESTS : [];
   const GALLERY_STORAGE_KEY = 'montsuzuri_gallery_v1';
-  const CODEX_STORAGE_KEY = 'montsuzuri_codex_v1';
   const MAX_GALLERY_ITEMS = 24;
 
   const dom = {
@@ -88,10 +85,6 @@
 
     inputSeed: document.getElementById('input-seed'),
     btnSeedGen: document.getElementById('btn-seed-gen'),
-    btnTodayKoyomi: document.getElementById('btn-today-koyomi'),
-    panelKoyomiMoon: document.getElementById('panel-koyomi-moon'),
-    panelKoyomiTitle: document.getElementById('panel-koyomi-title'),
-    panelKoyomiDesc: document.getElementById('panel-koyomi-desc'),
     presetGrid: document.getElementById('preset-grid'),
     motifGrid: document.getElementById('motif-grid'),
     frameGrid: document.getElementById('frame-grid'),
@@ -128,9 +121,6 @@
     btnExportPng: document.getElementById('btn-export-png'),
     btnExportPoster: document.getElementById('btn-export-poster'),
     btnCopyJson: document.getElementById('btn-copy-json'),
-    codexSummary: document.getElementById('codex-summary'),
-    codexProgressMeta: document.getElementById('codex-progress-meta'),
-    secretCodexGrid: document.getElementById('secret-codex-grid'),
     btnPanelSaveGallery: document.getElementById('btn-panel-save-gallery'),
     galleryList: document.getElementById('gallery-list'),
 
@@ -174,26 +164,23 @@
     particleColors: ['#ffe69c', '#e6b84c', '#fff3cc', '#b8862d'],
     defaultDissipation: 0.72,
     defaultCurl: 30,
-    defaultBloom: 0.48,
+    defaultBloom: 0.78,
     defaultPlume: 'smolder',
   };
 
   const state = {
-    params: { ...initialPreset.params, secretId: null },
+    params: { ...initialPreset.params },
     fluid: {
       dyeDissipation: Number.isFinite(initialTheme.defaultDissipation) ? initialTheme.defaultDissipation : 0.72,
       curl: Number.isFinite(initialTheme.defaultCurl) ? initialTheme.defaultCurl : 30,
-      bloomIntensity: Number.isFinite(initialTheme.defaultBloom) ? initialTheme.defaultBloom : 0.48,
-      plumePower: 0.70,
+      bloomIntensity: Number.isFinite(initialTheme.defaultBloom) ? initialTheme.defaultBloom : 0.78,
+      plumePower: 1.0,
     },
     activePresetId: initialPreset.id,
     activeTab: 'design',
     isZen: false,
     isPanelCollapsed: false,
-    isTodayKoyomiActive: false,
-    todayKoyomi: null,
     currentResult: null,
-    metricsDirty: true,
     stageMetrics: {
       viewW: window.innerWidth || 1280,
       viewH: window.innerHeight || 720,
@@ -215,26 +202,8 @@
       lastTime: 0,
     },
     gallery: [],
-    codex: {
-      motifs: [],
-      secrets: [],
-      koyomiDays: [],
-    },
     toastTimer: null,
     revealRaf: null,
-    rafId: null,
-    isHidden: typeof document !== 'undefined' ? document.hidden : false,
-  };
-
-  const fluidRenderOpts = {
-    themeId: initialTheme.id,
-    inkMode: initialTheme.inkMode ? 1 : 0,
-    bgTopRgb: initialTheme.bgTopRgb,
-    bgBotRgb: initialTheme.bgBotRgb,
-    bloomIntensity: state.fluid.bloomIntensity,
-    bloom: true,
-    caustics: false,
-    heatGlow: false,
   };
 
   let fluidInk = null;
@@ -309,11 +278,9 @@
     state.stageMetrics.cyNorm = clamp(cy / viewH, 0.05, 0.95);
     state.stageMetrics.radiusPx = radiusPx;
     state.stageMetrics.pxPerSvgUnit = pxPerSvgUnit;
-    state.metricsDirty = false;
   }
 
   function handleResize() {
-    state.metricsDirty = true;
     const viewW = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 1);
     const viewH = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 1);
 
@@ -352,16 +319,16 @@
 
   function buildFluidRenderOptions() {
     const theme = getCurrentTheme();
-    const bloom = clamp(Number(state.fluid.bloomIntensity), 0, 1.5);
-    fluidRenderOpts.themeId = theme.id;
-    fluidRenderOpts.inkMode = theme.inkMode ? 1 : 0;
-    fluidRenderOpts.bgTopRgb = theme.bgTopRgb;
-    fluidRenderOpts.bgBotRgb = theme.bgBotRgb;
-    fluidRenderOpts.bloomIntensity = bloom;
-    fluidRenderOpts.bloom = bloom > 0.005;
-    fluidRenderOpts.caustics = theme.id === 'indigo';
-    fluidRenderOpts.heatGlow = theme.id === 'crimson';
-    return fluidRenderOpts;
+    return {
+      themeId: theme.id,
+      inkMode: theme.inkMode ? 1 : 0,
+      bgTopRgb: theme.bgTopRgb,
+      bgBotRgb: theme.bgBotRgb,
+      bloomIntensity: clamp(Number(state.fluid.bloomIntensity), 0, 1.5),
+      bloom: state.fluid.bloomIntensity > 0.005,
+      caustics: theme.id === 'indigo',
+      heatGlow: theme.id === 'crimson',
+    };
   }
 
   function syncFluidConfig() {
@@ -706,13 +673,7 @@
     const originStory = (result && result.originStory) || (motifObj ? motifObj.desc : '');
 
     const seedTxt = String(state.params.seedText || '').trim();
-    let formattedSeed = seedTxt ? `銘：${seedTxt}` : '銘：—';
-    if (state.isTodayKoyomiActive && state.todayKoyomi && !state.params.secretId) {
-      formattedSeed = `暦：${state.todayKoyomi.kou.nameJa}・${state.todayKoyomi.moon.nameJa}`;
-    } else if (state.params.secretId) {
-      formattedSeed = `秘紋：${seedTxt || crestName}`;
-    }
-    document.body.classList.toggle('is-secret-crest', Boolean(state.params.secretId));
+    const formattedSeed = seedTxt ? `銘：${seedTxt}` : '銘：—';
     if (dom.stageCrestName) dom.stageCrestName.textContent = crestName;
     if (dom.stageReading) dom.stageReading.textContent = readingNote;
     if (dom.stageSeedPill) dom.stageSeedPill.textContent = formattedSeed;
@@ -720,7 +681,6 @@
     if (dom.panelCrestName) dom.panelCrestName.textContent = crestName;
     if (dom.panelSeedPill) dom.panelSeedPill.textContent = formattedSeed;
     if (dom.panelOriginStory) dom.panelOriginStory.textContent = originStory;
-    recordCodexDiscovery(state.params);
 
     state.currentResult = result || {
       crestName: crestName,
@@ -765,7 +725,7 @@
       : null;
 
     if (pts && pts.length > 0) {
-      const step = Math.max(1, Math.floor(pts.length / 10));
+      const step = Math.max(1, Math.floor(pts.length / 16));
       for (let i = 0; i < pts.length; i += step) {
         const pt = pts[i];
         if (!pt || !Number.isFinite(pt.x) || !Number.isFinite(pt.y)) continue;
@@ -775,39 +735,25 @@
         const ny = clamp(py / m.viewH, 0.01, 0.99);
         const outX = Number.isFinite(pt.nx) ? pt.nx : Math.cos(Math.atan2(pt.y, pt.x));
         const outY = Number.isFinite(pt.ny) ? pt.ny : Math.sin(Math.atan2(pt.y, pt.x));
-        const speed = rand(220, 440);
-        const vx = outX * speed - outY * 95;
-        const vy = outY * speed + outX * 95;
+        const speed = rand(380, 760);
+        const vx = outX * speed - outY * 160;
+        const vy = outY * speed + outX * 160;
         const color = i % 3 === 0 ? theme.plumeRgb01Alt : theme.glowRgb01;
-        splatFluid(nx, ny, vx, vy, color, 0.022, 0.62);
+        splatFluid(nx, ny, vx, vy, color, 0.026, 1.05);
       }
     } else {
-      const jetCount = 8;
+      const jetCount = 12;
       for (let i = 0; i < jetCount; i++) {
         const a = (i / jetCount) * Math.PI * 2 + rand(-0.12, 0.12);
-        const speed = rand(260, 480);
+        const speed = rand(460, 880);
         const rNorm = (m.radiusPx * 0.42) / Math.min(m.viewW, m.viewH);
         const nx = m.cxNorm + Math.cos(a) * rNorm * 0.65;
         const ny = m.cyNorm + Math.sin(a) * rNorm * 0.65;
-        const vx = Math.cos(a) * speed - Math.sin(a) * 100;
-        const vy = Math.sin(a) * speed + Math.cos(a) * 100;
+        const vx = Math.cos(a) * speed - Math.sin(a) * 180;
+        const vy = Math.sin(a) * speed + Math.cos(a) * 180;
         const color = i % 3 === 0 ? theme.plumeRgb01Alt : theme.glowRgb01;
-        splatFluid(nx, ny, vx, vy, color, 0.024, 0.68);
+        splatFluid(nx, ny, vx, vy, color, 0.030, 1.15);
       }
-    }
-
-    if (state.params.secretId) {
-      if (fxLayer && typeof fxLayer.triggerSecretBurst === 'function') {
-        fxLayer.triggerSecretBurst(m.cx, m.cy, m.radiusPx, pts, theme);
-      } else if (fxLayer && typeof fxLayer.triggerBurst === 'function') {
-        fxLayer.triggerBurst(m.cx, m.cy, m.radiusPx, pts, theme);
-      }
-      if (waAudio && typeof waAudio.playRareFanfare === 'function') {
-        waAudio.playRareFanfare(state.params.theme);
-      } else {
-        playCrestSound();
-      }
-      return;
     }
 
     if (fxLayer && typeof fxLayer.triggerBurst === 'function') {
@@ -826,26 +772,12 @@
     if (dom.inputSeed) dom.inputSeed.value = seed;
     if (dom.heroSeedInput) dom.heroSeedInput.value = seed;
 
-    const prevTheme = state.params.theme;
-    let isSecretMatch = false;
     if (kamonEngine && typeof kamonEngine.fromSeedText === 'function') {
       const derived = kamonEngine.fromSeedText(seed, state.params.theme);
       state.params = { ...state.params, ...derived, seedText: seed };
-      isSecretMatch = Boolean(derived && derived.secretId);
-      if (isSecretMatch) {
-        const desiredPlume = derived.plumeMode;
-        applyThemeVisuals(state.params.theme, state.params.theme !== prevTheme);
-        if (desiredPlume) {
-          state.params.plumeMode = desiredPlume;
-          syncFluidControlsToUI();
-          updateTechNote();
-        }
-      }
     } else {
       state.params.seedText = seed;
-      state.params.secretId = null;
     }
-    state.isTodayKoyomiActive = false;
     state.activePresetId = null;
 
     syncDesignControlsToUI();
@@ -853,32 +785,14 @@
     if (window.innerWidth <= 960 && sourceInput && typeof sourceInput.blur === 'function') {
       sourceInput.blur();
     }
-    const crestTitle = (state.currentResult && state.currentResult.crestName) || seed;
-    showToast(
-      isSecretMatch
-        ? `✦ 秘紋「${crestTitle}」を授かりました（紋図鑑に記録）`
-        : `言霊「${seed}」より一紋を綴りました`
-    );
+    showToast(`言霊「${seed}」より一紋を綴りました`);
   }
 
   function randomizeCrest() {
-    const rolledSecret = KOYOMI && typeof KOYOMI.rollRandomSecret === 'function'
-      ? KOYOMI.rollRandomSecret()
-      : null;
-    if (rolledSecret && KOYOMI && typeof KOYOMI.buildSecretParams === 'function') {
-      const secretParams = KOYOMI.buildSecretParams(rolledSecret);
-      const prevTheme = state.params.theme;
-      state.params = { ...state.params, ...secretParams };
-      applyThemeVisuals(state.params.theme, state.params.theme !== prevTheme);
-      if (secretParams.plumeMode) {
-        state.params.plumeMode = secretParams.plumeMode;
-        syncFluidControlsToUI();
-        updateTechNote();
-      }
-    } else if (kamonEngine && typeof kamonEngine.randomCrest === 'function') {
+    if (kamonEngine && typeof kamonEngine.randomCrest === 'function') {
       const next = kamonEngine.randomCrest();
       const prevTheme = state.params.theme;
-      state.params = { ...state.params, ...next, secretId: null };
+      state.params = { ...state.params, ...next };
       const themeChanged = state.params.theme !== prevTheme;
       const desiredPlume = next.plumeMode;
       applyThemeVisuals(state.params.theme, themeChanged);
@@ -888,17 +802,12 @@
         updateTechNote();
       }
     }
-    state.isTodayKoyomiActive = false;
     state.activePresetId = null;
 
     syncDesignControlsToUI();
     renderKamon({ animate: true });
     const label = dom.stageCrestName ? dom.stageCrestName.textContent : state.params.seedText;
-    showToast(
-      state.params.secretId
-        ? `✦ 稀なる秘紋「${label}」が顕現しました（紋図鑑に記録）`
-        : `「${label}」を授かりました`
-    );
+    showToast(`「${label}」を授かりました`);
   }
 
   function syncDesignControlsToUI() {
@@ -989,8 +898,7 @@
           `<span class="preset-desc">${escapeHtml(preset.desc)}</span>`;
         btn.addEventListener('click', function () {
           playUiTick();
-          state.params = { ...preset.params, secretId: null };
-          state.isTodayKoyomiActive = false;
+          state.params = { ...preset.params };
           state.activePresetId = preset.id;
           applyThemeVisuals(preset.params.theme, true);
           state.params.plumeMode = preset.params.plumeMode;
@@ -1021,8 +929,6 @@
           if (Number.isFinite(motif.defaultSymmetry)) {
             state.params.symmetry = motif.defaultSymmetry;
           }
-          state.params.secretId = null;
-          state.isTodayKoyomiActive = false;
           state.activePresetId = null;
           syncDesignControlsToUI();
           renderKamon();
@@ -1042,8 +948,6 @@
         btn.addEventListener('click', function () {
           playUiTick();
           state.params.frame = frame.id;
-          state.params.secretId = null;
-          state.isTodayKoyomiActive = false;
           state.activePresetId = null;
           syncDesignControlsToUI();
           renderKamon();
@@ -1116,7 +1020,6 @@
   }
 
   function toggleZenMode(forceVal) {
-    state.metricsDirty = true;
     state.isZen = typeof forceVal === 'boolean' ? forceVal : !state.isZen;
     document.body.classList.toggle('is-zen', state.isZen);
     if (dom.btnZen) {
@@ -1133,7 +1036,6 @@
   }
 
   function togglePanelCollapsed(forceVal) {
-    state.metricsDirty = true;
     state.isPanelCollapsed = typeof forceVal === 'boolean' ? forceVal : !state.isPanelCollapsed;
     document.body.classList.toggle('is-panel-collapsed', state.isPanelCollapsed);
     if (dom.btnPanelToggle) {
@@ -1275,137 +1177,6 @@
     }
   }
 
-  function loadCodex() {
-    try {
-      const raw = localStorage.getItem(CODEX_STORAGE_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') {
-        state.codex.motifs = Array.isArray(parsed.motifs) ? parsed.motifs : [];
-        state.codex.secrets = Array.isArray(parsed.secrets) ? parsed.secrets : [];
-        state.codex.koyomiDays = Array.isArray(parsed.koyomiDays) ? parsed.koyomiDays : [];
-      }
-    } catch (_err) {
-      // Ignore storage restrictions
-    }
-  }
-
-  function persistCodex() {
-    try {
-      localStorage.setItem(CODEX_STORAGE_KEY, JSON.stringify(state.codex));
-    } catch (_err) {
-      // Ignore storage quota or private-mode restrictions
-    }
-  }
-
-  function recordCodexDiscovery(params, koyomiDateKey) {
-    if (!params || typeof params !== 'object') return false;
-    let changed = false;
-    if (params.motif && state.codex.motifs.indexOf(params.motif) === -1) {
-      state.codex.motifs.push(params.motif);
-      changed = true;
-    }
-    if (params.secretId && state.codex.secrets.indexOf(params.secretId) === -1) {
-      state.codex.secrets.push(params.secretId);
-      changed = true;
-    }
-    if (koyomiDateKey && state.codex.koyomiDays.indexOf(koyomiDateKey) === -1) {
-      state.codex.koyomiDays.push(koyomiDateKey);
-      changed = true;
-    }
-    if (changed) {
-      persistCodex();
-      renderCodex();
-    }
-    return changed;
-  }
-
-  function renderCodex() {
-    if (dom.codexSummary) {
-      dom.codexSummary.textContent = `主紋 ${state.codex.motifs.length}/${MOTIFS.length} ・ 秘紋 ${state.codex.secrets.length}/${SECRET_CRESTS.length}`;
-    }
-    if (dom.codexProgressMeta) {
-      const days = Math.max(1, state.codex.koyomiDays.length);
-      dom.codexProgressMeta.textContent = `暦の足跡：${days}日（言霊や無作為から稀少な秘紋が出現します）`;
-    }
-    if (!dom.secretCodexGrid) return;
-    dom.secretCodexGrid.innerHTML = '';
-
-    SECRET_CRESTS.forEach(function (secret) {
-      const unlocked = state.codex.secrets.indexOf(secret.id) !== -1;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'secret-slot' + (unlocked ? ' is-discovered' : '');
-      btn.dataset.secretId = secret.id;
-      btn.title = unlocked ? secret.nameJa : `未発見の秘紋（ヒント: ${secret.hint}）`;
-      btn.innerHTML =
-        `<span class="secret-slot-icon" aria-hidden="true">${unlocked ? '✦' : '？'}</span>` +
-        `<span class="secret-slot-label">${unlocked ? escapeHtml(secret.shortTitle || secret.nameJa) : '未発見'}</span>`;
-
-      btn.addEventListener('click', function () {
-        playUiTick();
-        if (!unlocked) {
-          showToast(`秘紋の気配：${secret.hint}`);
-          return;
-        }
-        if (KOYOMI && typeof KOYOMI.buildSecretParams === 'function') {
-          const prevTheme = state.params.theme;
-          const secretParams = KOYOMI.buildSecretParams(secret);
-          state.params = { ...state.params, ...secretParams };
-          state.isTodayKoyomiActive = false;
-          state.activePresetId = null;
-          applyThemeVisuals(state.params.theme, state.params.theme !== prevTheme);
-          if (secretParams.plumeMode) {
-            state.params.plumeMode = secretParams.plumeMode;
-            syncFluidControlsToUI();
-            updateTechNote();
-          }
-          syncDesignControlsToUI();
-          renderKamon({ animate: true });
-          showToast(`✦ 秘紋「${secret.nameJa}」を呼び出しました`);
-        }
-      });
-
-      dom.secretCodexGrid.appendChild(btn);
-    });
-  }
-
-  function initTodayKoyomiUI() {
-    const info = state.todayKoyomi;
-    if (!info) return;
-    if (dom.panelKoyomiMoon) dom.panelKoyomiMoon.textContent = info.moonLabel;
-    if (dom.panelKoyomiTitle) dom.panelKoyomiTitle.textContent = info.shortLabel;
-    if (dom.panelKoyomiDesc) dom.panelKoyomiDesc.textContent = info.kou.desc;
-  }
-
-  function applyTodayKoyomi(options) {
-    const opts = options || {};
-    const info = state.todayKoyomi;
-    if (!info) {
-      applyThemeVisuals(state.params.theme, true);
-      syncDesignControlsToUI();
-      renderKamon({ animate: Boolean(opts.animate) });
-      return;
-    }
-
-    const todayParams = info.buildTodayParams();
-    state.params = { ...state.params, ...todayParams, secretId: null };
-    state.isTodayKoyomiActive = true;
-    state.activePresetId = null;
-
-    applyThemeVisuals(state.params.theme, true);
-    state.params.plumeMode = todayParams.plumeMode;
-    syncFluidControlsToUI();
-    updateTechNote();
-    syncDesignControlsToUI();
-    recordCodexDiscovery(state.params, info.dateKey);
-    renderKamon({ animate: opts.animate !== false });
-
-    if (opts.showToastMsg) {
-      showToast(`${info.toastMessage} — 本日の暦紋`);
-    }
-  }
-
   function loadGallery() {
     try {
       const raw = localStorage.getItem(GALLERY_STORAGE_KEY);
@@ -1492,11 +1263,10 @@
       restoreBtn.textContent = '呼出';
       restoreBtn.addEventListener('click', function () {
         playUiTick();
-        state.params = { ...state.params, secretId: null, ...item.params };
+        state.params = { ...state.params, ...item.params };
         if (item.fluid) {
           state.fluid = { ...state.fluid, ...item.fluid };
         }
-        state.isTodayKoyomiActive = false;
         state.activePresetId = null;
         applyThemeVisuals(state.params.theme, false);
         syncDesignControlsToUI();
@@ -1587,16 +1357,6 @@
         applySeedGeneration(dom.inputSeed);
       });
     }
-    if (dom.btnTodayKoyomi) {
-      dom.btnTodayKoyomi.addEventListener('click', function () {
-        playUiTick();
-        state.todayKoyomi = KOYOMI && typeof KOYOMI.getTodayKoyomi === 'function'
-          ? KOYOMI.getTodayKoyomi(new Date())
-          : state.todayKoyomi;
-        initTodayKoyomiUI();
-        applyTodayKoyomi({ animate: true, showToastMsg: true });
-      });
-    }
     if (dom.inputSeed) {
       dom.inputSeed.addEventListener('input', function () {
         if (dom.heroSeedInput) dom.heroSeedInput.value = dom.inputSeed.value;
@@ -1624,8 +1384,6 @@
       dom.selectCore.addEventListener('change', function () {
         playUiTick();
         state.params.core = dom.selectCore.value;
-        state.params.secretId = null;
-        state.isTodayKoyomiActive = false;
         state.activePresetId = null;
         syncDesignControlsToUI();
         renderKamon();
@@ -1635,8 +1393,6 @@
       dom.toggleOutline.addEventListener('change', function () {
         playUiTick();
         state.params.style = dom.toggleOutline.checked ? 'outline' : 'solid';
-        state.params.secretId = null;
-        state.isTodayKoyomiActive = false;
         state.activePresetId = null;
         renderKamon();
       });
@@ -1645,8 +1401,6 @@
       dom.toggleSwords.addEventListener('change', function () {
         playUiTick();
         state.params.addSwords = dom.toggleSwords.checked;
-        state.params.secretId = null;
-        state.isTodayKoyomiActive = false;
         state.activePresetId = null;
         renderKamon();
       });
@@ -1655,8 +1409,6 @@
       dom.toggleDouble.addEventListener('change', function () {
         playUiTick();
         state.params.doubleLayer = dom.toggleDouble.checked;
-        state.params.secretId = null;
-        state.isTodayKoyomiActive = false;
         state.activePresetId = null;
         renderKamon();
       });
@@ -1674,8 +1426,6 @@
       dom.rangeSymmetry.addEventListener('input', function () {
         state.params.symmetry = clamp(parseInt(dom.rangeSymmetry.value, 10), 2, 24);
         if (dom.valSymmetry) dom.valSymmetry.textContent = String(state.params.symmetry);
-        state.params.secretId = null;
-        state.isTodayKoyomiActive = false;
         state.activePresetId = null;
         renderKamon();
       });
@@ -1684,8 +1434,6 @@
       dom.rangeRotation.addEventListener('input', function () {
         state.params.rotation = clamp(parseInt(dom.rangeRotation.value, 10), -180, 180);
         if (dom.valRotation) dom.valRotation.textContent = `${state.params.rotation}°`;
-        state.params.secretId = null;
-        state.isTodayKoyomiActive = false;
         state.activePresetId = null;
         renderKamon();
       });
@@ -1694,8 +1442,6 @@
       dom.rangeScale.addEventListener('input', function () {
         state.params.scale = clamp(parseFloat(dom.rangeScale.value), 0.65, 1.15);
         if (dom.valScale) dom.valScale.textContent = state.params.scale.toFixed(2);
-        state.params.secretId = null;
-        state.isTodayKoyomiActive = false;
         state.activePresetId = null;
         renderKamon();
       });
@@ -1704,8 +1450,6 @@
       dom.rangeStroke.addEventListener('input', function () {
         state.params.strokeWidth = clamp(parseFloat(dom.rangeStroke.value), 1.2, 5.5);
         if (dom.valStroke) dom.valStroke.textContent = state.params.strokeWidth.toFixed(1);
-        state.params.secretId = null;
-        state.isTodayKoyomiActive = false;
         state.activePresetId = null;
         renderKamon();
       });
@@ -1797,7 +1541,10 @@
         const theme = getCurrentTheme();
         const nx = e.clientX / state.stageMetrics.viewW;
         const ny = e.clientY / state.stageMetrics.viewH;
-        splatFluid(nx, ny, rand(-50, 50), rand(-65, -15), theme.glowRgb01, 0.020, 0.38);
+        splatFluid(nx, ny, rand(-160, 160), rand(-220, -60), theme.glowRgb01, 0.025, 0.9);
+        if (fxLayer && typeof fxLayer.addPointerSpark === 'function') {
+          fxLayer.addPointerSpark(e.clientX, e.clientY, 0, -90, theme);
+        }
       });
 
       dom.stageViewport.addEventListener('pointermove', function (e) {
@@ -1811,14 +1558,17 @@
         state.pointer.lastY = e.clientY;
         state.pointer.lastTime = now;
 
-        const vx = clamp(dx / dt, -2400, 2400);
-        const vy = clamp(dy / dt, -2400, 2400);
+        const vx = clamp(dx / dt, -2800, 2800);
+        const vy = clamp(dy / dt, -2800, 2800);
         const nx = clamp(e.clientX / state.stageMetrics.viewW, 0.001, 0.999);
         const ny = clamp(e.clientY / state.stageMetrics.viewH, 0.001, 0.999);
         const theme = getCurrentTheme();
         const color = Math.random() < 0.35 ? theme.plumeRgb01Alt : theme.glowRgb01;
 
-        splatFluid(nx, ny, vx * 0.7, vy * 0.7, color, 0.020, 0.44);
+        splatFluid(nx, ny, vx, vy, color, 0.024, 0.95);
+        if (fxLayer && typeof fxLayer.addPointerSpark === 'function') {
+          fxLayer.addPointerSpark(e.clientX, e.clientY, vx, vy, theme);
+        }
 
         if (waAudio && typeof waAudio.playBrushSweep === 'function') {
           const speedNorm = clamp(Math.hypot(vx, vy) / 1400, 0, 1);
@@ -1865,20 +1615,6 @@
     });
 
     window.addEventListener('resize', handleResize);
-    document.addEventListener('visibilitychange', function () {
-      state.isHidden = document.hidden;
-      if (document.hidden) {
-        if (state.rafId !== null) {
-          cancelAnimationFrame(state.rafId);
-          state.rafId = null;
-        }
-      } else {
-        lastFrameMs = performance.now();
-        if (state.rafId === null) {
-          state.rafId = requestAnimationFrame(frameLoop);
-        }
-      }
-    });
   }
 
   function emitPlumeFrame(dt, timeSec) {
@@ -1890,16 +1626,16 @@
     const m = state.stageMetrics;
 
     if (mode === 'eruption') {
-      state.plumeAcc = Math.min(state.plumeAcc + dt * 24 * power, 3);
+      state.plumeAcc = Math.min(state.plumeAcc + dt * 38 * power, 4);
       while (state.plumeAcc >= 1) {
         state.plumeAcc -= 1;
         const osc = Math.sin(timeSec * 2.6) * 0.032 + Math.sin(timeSec * 6.4) * 0.015;
         const nx = clamp(m.cxNorm + osc + rand(-0.025, 0.025), 0.05, 0.95);
         const ny = 0.96;
-        const vx = (Math.cos(timeSec * 3.1) * 75 + rand(-95, 95)) * power;
-        const vy = -rand(380, 680) * power;
-        const color = Math.random() < 0.34 ? theme.plumeRgb01Alt : theme.plumeRgb01;
-        splatFluid(nx, ny, vx, vy, color, 0.032, clamp(0.50 * power, 0.20, 1.15));
+        const vx = (Math.cos(timeSec * 3.1) * 95 + rand(-130, 130)) * power;
+        const vy = -rand(520, 940) * power;
+        const color = Math.random() < 0.36 ? theme.plumeRgb01Alt : theme.plumeRgb01;
+        splatFluid(nx, ny, vx, vy, color, 0.036, clamp(0.75 * power, 0.25, 1.8));
       }
       if (fxLayer && typeof fxLayer.emitPlumeSparks === 'function') {
         fxLayer.emitPlumeSparks(m.cx, m.viewH * 0.96, theme, 'eruption', dt, power);
@@ -1908,16 +1644,16 @@
     }
 
     if (mode === 'smolder') {
-      state.plumeAcc = Math.min(state.plumeAcc + dt * 10 * power, 2);
+      state.plumeAcc = Math.min(state.plumeAcc + dt * 18 * power, 3);
       while (state.plumeAcc >= 1) {
         state.plumeAcc -= 1;
         const sway = Math.sin(timeSec * 1.4) * 0.036;
         const nx = clamp(m.cxNorm + sway + rand(-0.02, 0.02), 0.05, 0.95);
         const ny = 0.90;
-        const vx = (Math.cos(timeSec * 1.8) * 28 + rand(-32, 32)) * power;
-        const vy = -rand(110, 220) * power;
+        const vx = (Math.cos(timeSec * 1.8) * 36 + rand(-42, 42)) * power;
+        const vy = -rand(165, 340) * power;
         const color = Math.random() < 0.25 ? theme.plumeRgb01Alt : theme.plumeRgb01;
-        splatFluid(nx, ny, vx, vy, color, 0.028, clamp(0.28 * power, 0.12, 0.72));
+        splatFluid(nx, ny, vx, vy, color, 0.030, clamp(0.45 * power, 0.2, 1.2));
       }
       if (fxLayer && typeof fxLayer.emitPlumeSparks === 'function') {
         fxLayer.emitPlumeSparks(m.cx, m.viewH * 0.90, theme, 'smolder', dt, power);
@@ -1931,7 +1667,7 @@
         : null;
 
       if (pts && pts.length > 0) {
-        state.contourAcc = Math.min(state.contourAcc + dt * 11 * power, 3);
+        state.contourAcc = Math.min(state.contourAcc + dt * 20 * power, 5);
         while (state.contourAcc >= 1) {
           state.contourAcc -= 1;
           const pt = pts[state.contourCursor % pts.length];
@@ -1945,16 +1681,19 @@
 
           const outX = Number.isFinite(pt.nx) ? pt.nx : Math.cos(Math.atan2(pt.y, pt.x));
           const outY = Number.isFinite(pt.ny) ? pt.ny : Math.sin(Math.atan2(pt.y, pt.x));
-          const vx = (outX * 42 - outY * 18) * power;
-          const vy = (outY * 42 + outX * 18 - 28) * power;
+          const vx = (outX * 60 - outY * 26) * power;
+          const vy = (outY * 60 + outX * 26 - 42) * power;
           const color = Math.random() < 0.3 ? theme.plumeRgb01Alt : theme.plumeRgb01;
 
-          splatFluid(nx, ny, vx, vy, color, 0.016, clamp(0.22 * power, 0.10, 0.55));
+          splatFluid(nx, ny, vx, vy, color, 0.018, clamp(0.35 * power, 0.15, 0.95));
+          if (fxLayer && typeof fxLayer.addPointerSpark === 'function' && Math.random() < 0.45) {
+            fxLayer.addPointerSpark(px, py, vx * 0.65, vy * 0.65, theme);
+          }
         }
       }
 
       if (fxLayer && typeof fxLayer.emitPlumeSparks === 'function') {
-        fxLayer.emitPlumeSparks(m.cx, m.cy + m.radiusPx * 0.48, theme, 'contour', dt, power * 0.45);
+        fxLayer.emitPlumeSparks(m.cx, m.cy + m.radiusPx * 0.48, theme, 'contour', dt, power * 0.55);
       }
     }
   }
@@ -1962,19 +1701,11 @@
   let lastFrameMs = performance.now();
 
   function frameLoop(nowMs) {
-    if (state.isHidden) {
-      state.rafId = null;
-      return;
-    }
-
     const dt = clamp((nowMs - lastFrameMs) / 1000, 0.001, 0.05);
     lastFrameMs = nowMs;
     const timeSec = nowMs / 1000;
 
-    if (state.metricsDirty) {
-      measureStageMetrics();
-    }
-
+    measureStageMetrics();
     emitPlumeFrame(dt, timeSec);
 
     if (fluidInk) {
@@ -1995,7 +1726,7 @@
       }
     }
 
-    state.rafId = requestAnimationFrame(frameLoop);
+    requestAnimationFrame(frameLoop);
   }
 
   function init() {
@@ -2025,9 +1756,6 @@
     populateDynamicGrids();
     loadGallery();
     renderGalleryList();
-    loadCodex();
-    state.todayKoyomi = KOYOMI && typeof KOYOMI.getTodayKoyomi === 'function' ? KOYOMI.getTodayKoyomi(new Date()) : null;
-    initTodayKoyomiUI();
     bindEvents();
 
     if (viewW <= 960) {
@@ -2038,21 +1766,14 @@
       }
     }
 
+    applyThemeVisuals(state.params.theme, true);
+    syncDesignControlsToUI();
     handleResize();
-    if (state.todayKoyomi) {
-      applyTodayKoyomi({ animate: true, showToastMsg: true });
-    } else {
-      applyThemeVisuals(state.params.theme, true);
-      syncDesignControlsToUI();
-      renderKamon({ animate: true });
-    }
-    renderCodex();
+    renderKamon({ animate: true });
     switchTab('design');
 
     lastFrameMs = performance.now();
-    if (!state.isHidden) {
-      state.rafId = requestAnimationFrame(frameLoop);
-    }
+    requestAnimationFrame(frameLoop);
   }
 
   if (document.readyState === 'loading') {

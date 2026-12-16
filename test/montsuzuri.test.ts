@@ -8,7 +8,6 @@ beforeAll(async () => {
     g.window = globalThis;
   }
   await import('../src/montsuzuri/config.js');
-  await import('../src/montsuzuri/koyomi.js');
   await import('../src/montsuzuri/fluid-ink.js');
   await import('../src/montsuzuri/kamon-engine.js');
   await import('../src/montsuzuri/fx-layer.js');
@@ -90,14 +89,6 @@ describe('Montsuzuri KamonEngine', () => {
         expect(res.pureSvgString).toContain('</svg>');
         expect(res.pureSvgString).not.toMatch(/NaN|Infinity|undefined/);
         expect(res.samplePoints.length).toBeGreaterThan(10);
-        if (motif.id === 'seigaiha') {
-          expect(res.pureSvgString).not.toMatch(/clip-path="[^"]+"><\/g>/);
-          if (frame.id === 'maru') {
-            const pathCount = (res.pureSvgString.match(/<path\b/g) || []).length;
-            expect(pathCount).toBeGreaterThanOrEqual(12);
-            expect(pathCount).toBeLessThanOrEqual(65);
-          }
-        }
       }
     }
   });
@@ -157,83 +148,5 @@ describe('Montsuzuri FluidInk, FXLayer & WaAudio', () => {
     expect(() => audio.playClickTick()).not.toThrow();
     expect(() => audio.playCrestChime('gold', 3)).not.toThrow();
     expect(() => audio.playBrushSweep(0.6, 0.5)).not.toThrow();
-    expect(() => audio.playResonanceNote(0.5, 0.4, 'gold')).not.toThrow();
-    expect(() => audio.playRareFanfare('crimson')).not.toThrow();
-  });
-
-  it('caps compact mobile FXLayer particle budget and supports resonance & secret bursts', () => {
-    const fx = new M.FXLayer!(null);
-    fx.resize(390, 844);
-    expect(fx.maxParticles).toBeLessThanOrEqual(200);
-    expect(fx.dpr).toBeLessThanOrEqual(1.5);
-
-    const crest = M.KamonEngine!.generate(M.PRESETS![0].params);
-    fx.triggerResonanceRipple(195, 422, 160, 'gold');
-    expect(fx.ripples.length).toBe(1);
-
-    fx.triggerSecretBurst(195, 422, 160, crest.samplePoints, 'gold');
-    expect(fx.ripples.length).toBeGreaterThanOrEqual(3);
-    expect(fx.particles.length).toBeGreaterThan(20);
-  });
-});
-
-describe('Montsuzuri Koyomi & Secret Crests', () => {
-  it('computes 72 microseasons, moon phase, and time-of-day koku deterministically', () => {
-    const koyomi = M.Koyomi!;
-    expect(koyomi.SEVENTY_TWO_KOU.length).toBe(72);
-
-    const sampleDates = [
-      new Date(2026, 2, 26, 13, 0, 0),
-      new Date(2026, 6, 15, 17, 0, 0),
-      new Date(2026, 9, 15, 9, 0, 0),
-      new Date(2026, 11, 17, 23, 0, 0),
-    ];
-
-    for (const d of sampleDates) {
-      const info = koyomi.getTodayKoyomi(d);
-      expect(info.kou.nameJa.length).toBeGreaterThan(0);
-      expect(info.moon.age).toBeGreaterThanOrEqual(0);
-      expect(info.moon.age).toBeLessThan(30);
-      expect(info.koku.nameJa.length).toBeGreaterThan(0);
-
-      const p1 = info.buildTodayParams();
-      const p2 = info.buildTodayParams();
-      expect(p1).toEqual(p2);
-
-      const svg = M.KamonEngine!.generate(p1);
-      expect(svg.pureSvgString).toContain('<svg ');
-      expect(svg.pureSvgString).not.toMatch(/NaN|Infinity|undefined/);
-    }
-
-    const fullMoon = koyomi.getMoonPhase(new Date(Date.UTC(2026, 4, 31, 8, 45, 0)));
-    expect(fullMoon.isFullMoon).toBe(true);
-  });
-
-  it('matches secret crest keywords without affecting ordinary seeds and renders all 6 secret crests', () => {
-    const koyomi = M.Koyomi!;
-    const secrets = M.SECRET_CRESTS!;
-    expect(secrets).toHaveLength(6);
-
-    const matched = koyomi.matchSecretKeyword('天照');
-    expect(matched?.id).toBe('amaterasu');
-    expect(koyomi.matchSecretKeyword('織田信長')).toBeNull();
-    expect(koyomi.rollRandomSecret(() => 0.05, 0.12)).not.toBeNull();
-    expect(koyomi.rollRandomSecret(() => 0.9, 0.12)).toBeNull();
-
-    const seedRes = M.KamonEngine!.fromSeedText('桜吹雪');
-    expect(seedRes.secretId).toBe('yozakura');
-    const ordinaryRes = M.KamonEngine!.fromSeedText('織田信長');
-    expect(ordinaryRes.secretId).toBeNull();
-
-    for (const secret of secrets) {
-      const params = koyomi.buildSecretParams(secret);
-      expect(params).not.toBeNull();
-      const res = M.KamonEngine!.generate(params!);
-      expect(res.crestName).toBe(secret.nameJa);
-      expect(res.readingNote).toContain('秘紋');
-      expect(res.pureSvgString).toContain('<svg ');
-      expect(res.pureSvgString).not.toContain('kamon-secret-ornament');
-      expect(res.pureSvgString).not.toMatch(/NaN|Infinity|undefined/);
-    }
   });
 });
