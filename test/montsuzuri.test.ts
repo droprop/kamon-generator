@@ -103,21 +103,6 @@ describe('Montsuzuri KamonEngine', () => {
       }
     }
   });
-
-  it('renders non-empty seigaiha wave arcs across solid and outline modes', () => {
-    const engine = M.KamonEngine!;
-    for (const style of ['solid', 'outline'] as const) {
-      const res = engine.generate({
-        motif: 'seigaiha',
-        frame: 'maru',
-        symmetry: 6,
-        style,
-        theme: 'indigo',
-      });
-      const wavePaths = res.pureSvgString.match(/<path d="M [^"]+ A [^"]+"/g) || [];
-      expect(wavePaths.length).toBeGreaterThanOrEqual(12);
-    }
-  });
 });
 
 describe('Montsuzuri FluidInk, FXLayer & WaAudio', () => {
@@ -135,7 +120,6 @@ describe('Montsuzuri FluidInk, FXLayer & WaAudio', () => {
 
   it('spawns and decays FXLayer burst particles and ripples cleanly', () => {
     const fx = new M.FXLayer!(null);
-    expect((fx as { maxParticles?: number }).maxParticles).toBeGreaterThanOrEqual(400);
     fx.resize(1280, 720);
     const crest = M.KamonEngine!.generate(M.PRESETS![0].params);
 

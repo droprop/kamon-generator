@@ -33,7 +33,6 @@
   };
 
   const { clamp, lerp, rand, hashString, mulberry32 } = UTIL;
-  const TWO_PI = Math.PI * 2;
 
   function resolveTheme(theme) {
     const THEMES = window.Montsuzuri.THEMES || {};
@@ -334,7 +333,6 @@
       this.maxParticles = 420;
       this.maxRipples = 24;
       this._plumeAcc = 0;
-      this._isClean = false;
 
       if (this.canvas) {
         const initW = this.canvas.clientWidth || this.canvas.width || 800;
@@ -356,7 +354,6 @@
         this.canvas.width = Math.round(safeW * dpr);
         this.canvas.height = Math.round(safeH * dpr);
       }
-      this._isClean = true;
     }
 
     _pushParticle(p) {
@@ -706,7 +703,6 @@
     }
 
     step(dt) {
-      if (this.particles.length === 0 && this.ripples.length === 0) return;
       const safeDt = clamp(Number.isFinite(dt) ? dt : 0, 0, 0.1);
       if (safeDt <= 0) return;
 
@@ -825,31 +821,35 @@
 
       if (p.kind === 'spark' || p.kind === 'dust') {
         const twinkle = 0.72 + 0.28 * Math.sin(p.tumblePhase + timeSec * 2.0);
+        ctx.save();
         ctx.fillStyle = p.color;
         ctx.globalAlpha = alpha * 0.28 * twinkle;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size * 2.2, 0, TWO_PI);
+        ctx.arc(p.x, p.y, p.size * 2.2, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.globalAlpha = alpha * twinkle;
         ctx.fillStyle = p.kind === 'spark' ? '#fff7d6' : p.color;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size * 0.85, 0, TWO_PI);
+        ctx.arc(p.x, p.y, p.size * 0.85, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
         return;
       }
 
       if (p.kind === 'droplet') {
+        ctx.save();
         ctx.fillStyle = p.color;
         ctx.globalAlpha = alpha * 0.26;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size * 1.45, 0, TWO_PI);
+        ctx.arc(p.x, p.y, p.size * 1.45, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.globalAlpha = alpha;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size * 0.85, 0, TWO_PI);
+        ctx.arc(p.x, p.y, p.size * 0.85, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
         return;
       }
 
@@ -860,14 +860,14 @@
         ctx.globalAlpha = alpha * 0.14 * shimmer;
         ctx.fillStyle = p.color;
         ctx.beginPath();
-        ctx.arc(0, 0, p.size, 0, TWO_PI);
+        ctx.arc(0, 0, p.size, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.globalAlpha = alpha * 0.78 * shimmer;
         ctx.strokeStyle = p.color;
         ctx.lineWidth = Math.max(0.9, p.size * 0.24);
         ctx.beginPath();
-        ctx.arc(0, 0, p.size, 0, TWO_PI);
+        ctx.arc(0, 0, p.size, 0, Math.PI * 2);
         ctx.stroke();
 
         // Crisp upper-left water reflection dot/arc
@@ -891,7 +891,7 @@
       ctx.globalAlpha = alpha * 0.24 * pulse;
       ctx.fillStyle = p.color;
       ctx.beginPath();
-      ctx.arc(0, 0, r * 0.9, 0, TWO_PI);
+      ctx.arc(0, 0, r * 0.9, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.globalAlpha = alpha * pulse;
@@ -920,35 +920,23 @@
         ctx.globalAlpha = alpha * 0.28;
         ctx.lineWidth = r.lineWidth * (1 + progress * 1.4) * 2.4;
         ctx.beginPath();
-        ctx.arc(r.x, r.y, r.r, 0, TWO_PI);
+        ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
         ctx.stroke();
       }
 
       ctx.globalAlpha = alpha;
       ctx.lineWidth = Math.max(0.6, r.lineWidth * (1 - progress * 0.45));
       ctx.beginPath();
-      ctx.arc(r.x, r.y, r.r, 0, TWO_PI);
+      ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
 
     render(timeSec, theme) {
       if (!this.ctx) return;
-      const ctx = this.ctx;
-      const hasItems = this.particles.length > 0 || this.ripples.length > 0;
-      if (!hasItems) {
-        if (this._isClean) return;
-        ctx.save();
-        ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-        ctx.clearRect(0, 0, this.width, this.height);
-        ctx.restore();
-        this._isClean = true;
-        return;
-      }
-      this._isClean = false;
-
       const t = resolveTheme(theme);
       const safeTime = Number.isFinite(timeSec) ? timeSec : 0;
+      const ctx = this.ctx;
 
       ctx.save();
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
