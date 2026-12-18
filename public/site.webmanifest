@@ -1,0 +1,22 @@
+{
+  "name": "紋綴 — MONTSUZURI",
+  "short_name": "紋綴",
+  "description": "名前や言霊から世界にひとつのオリジナル家紋を創るデジタル家紋アトリエ",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0a090e",
+  "theme_color": "#0a090e",
+  "lang": "ja",
+  "icons": [
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
