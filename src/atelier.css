@@ -1477,7 +1477,15 @@ body[data-theme="sumi"] .gallery-mini-btn.is-danger:hover {
   }
 
   .brand-lockup {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
   }
 
   .stage-crest-card {
@@ -1594,6 +1602,105 @@ body[data-theme="sumi"] .gallery-mini-btn.is-danger:hover {
     width: min(56vw, 54dvh, 260px);
     height: min(56vw, 54dvh, 260px);
   }
+}
+
+/* ==========================================================================
+   ACCESSIBLE UTILITIES & PANEL FAQ ACCORDION
+   ========================================================================== */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.atelier-guide-accordion {
+  padding: 0;
+  overflow: hidden;
+}
+
+.guide-summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 12px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  user-select: none;
+  transition: color 0.2s ease, background 0.2s ease;
+}
+
+.guide-summary::-webkit-details-marker {
+  display: none;
+}
+
+.guide-summary::after {
+  content: '＋';
+  font-size: 12px;
+  color: var(--accent);
+}
+
+.atelier-guide-accordion[open] .guide-summary {
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--panel-border);
+}
+
+.atelier-guide-accordion[open] .guide-summary::after {
+  content: '－';
+}
+
+.guide-body {
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--text-secondary);
+}
+
+.guide-heading {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 4px 0 0;
+}
+
+.guide-lead {
+  margin: 0;
+}
+
+.guide-list {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.guide-faq {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.guide-faq dt {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.guide-faq dd {
+  margin: 0;
+  color: var(--text-secondary);
 }
 
 /* ==========================================================================

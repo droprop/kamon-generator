@@ -121,6 +121,7 @@
     btnExportPng: document.getElementById('btn-export-png'),
     btnExportPoster: document.getElementById('btn-export-poster'),
     btnCopyJson: document.getElementById('btn-copy-json'),
+    btnCopyShareUrl: document.getElementById('btn-copy-share-url'),
     btnPanelSaveGallery: document.getElementById('btn-panel-save-gallery'),
     galleryList: document.getElementById('gallery-list'),
 
@@ -1149,6 +1150,26 @@
     }
   }
 
+  async function copyTextToClipboard(text, successMessage) {
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      showToast(successMessage);
+    } catch (_err) {
+      showToast('クリップボードへのコピーに失敗しました');
+    }
+  }
+
   async function copyParamsJson() {
     const payload = JSON.stringify(
       {
@@ -1160,23 +1181,95 @@
       2
     );
 
-    try {
-      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        await navigator.clipboard.writeText(payload);
+    await copyTextToClipboard(payload, 'パラメータJSONをコピーしました');
+  }
+
+  function hasOptionId(list, id) {
+    return typeof id === 'string' && list.some(function (item) {
+      return item && item.id === id;
+    });
+  }
+
+  function applyUrlParamsIfPresent() {
+    if (typeof window === 'undefined' || typeof URLSearchParams !== 'function') return;
+    const sp = new URLSearchParams(window.location.search);
+    if (!sp) return;
+
+    const rawSeed = (sp.get('seed') || '').trim().slice(0, 32);
+    const rawTheme = sp.get('theme');
+    const rawMotif = sp.get('motif');
+    const rawFrame = sp.get('frame');
+    const rawCore = sp.get('core');
+    const rawStyle = sp.get('style');
+    const rawSwords = sp.get('swords');
+    const rawDouble = sp.get('double');
+
+    const validTheme = rawTheme && THEMES[rawTheme] ? rawTheme : undefined;
+    let changed = false;
+
+    if (rawSeed) {
+      if (kamonEngine && typeof kamonEngine.fromSeedText === 'function') {
+        const derived = kamonEngine.fromSeedText(rawSeed, validTheme);
+        state.params = { ...state.params, ...derived, seedText: rawSeed };
       } else {
-        const ta = document.createElement('textarea');
-        ta.value = payload;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        ta.remove();
+        state.params.seedText = rawSeed;
+        if (validTheme) state.params.theme = validTheme;
       }
-      showToast('パラメータJSONをコピーしました');
-    } catch (_err) {
-      showToast('クリップボードへのコピーに失敗しました');
+      changed = true;
+    } else if (validTheme) {
+      state.params.theme = validTheme;
+      changed = true;
     }
+
+    if (hasOptionId(MOTIFS, rawMotif)) {
+      state.params.motif = rawMotif;
+      changed = true;
+    }
+    if (hasOptionId(FRAMES, rawFrame)) {
+      state.params.frame = rawFrame;
+      changed = true;
+    }
+    if (hasOptionId(CORES, rawCore)) {
+      state.params.core = rawCore;
+      changed = true;
+    }
+    if (rawStyle === 'solid' || rawStyle === 'outline') {
+      state.params.style = rawStyle;
+      changed = true;
+    }
+    if (rawSwords === '1' || rawSwords === 'true' || rawSwords === '0' || rawSwords === 'false') {
+      state.params.addSwords = rawSwords === '1' || rawSwords === 'true';
+      changed = true;
+    }
+    if (rawDouble === '1' || rawDouble === 'true' || rawDouble === '0' || rawDouble === 'false') {
+      state.params.doubleLayer = rawDouble === '1' || rawDouble === 'true';
+      changed = true;
+    }
+
+    if (changed) {
+      state.activePresetId = null;
+    }
+  }
+
+  function buildShareUrl() {
+    const u = new URL(window.location.href);
+    u.search = '';
+    u.hash = '';
+    const p = state.params;
+    const sp = u.searchParams;
+    if (p.seedText) sp.set('seed', p.seedText);
+    if (p.motif) sp.set('motif', p.motif);
+    if (p.frame) sp.set('frame', p.frame);
+    if (p.theme) sp.set('theme', p.theme);
+    if (p.style) sp.set('style', p.style);
+    if (p.core && p.core !== 'none') sp.set('core', p.core);
+    if (p.addSwords) sp.set('swords', '1');
+    if (p.doubleLayer) sp.set('double', '1');
+    return u.toString();
+  }
+
+  async function copyShareUrl() {
+    await copyTextToClipboard(buildShareUrl(), '共有リンクをコピーしました');
   }
 
   function loadGallery() {
@@ -1513,6 +1606,7 @@
     if (dom.btnExportPng) dom.btnExportPng.addEventListener('click', exportTransparentPng);
     if (dom.btnExportPoster) dom.btnExportPoster.addEventListener('click', exportArtPosterPng);
     if (dom.btnCopyJson) dom.btnCopyJson.addEventListener('click', copyParamsJson);
+    if (dom.btnCopyShareUrl) dom.btnCopyShareUrl.addEventListener('click', copyShareUrl);
     if (dom.btnPanelSaveGallery) dom.btnPanelSaveGallery.addEventListener('click', saveCurrentToGallery);
 
     if (dom.stageViewport) {
@@ -1787,6 +1881,7 @@
       }
     }
 
+    applyUrlParamsIfPresent();
     applyThemeVisuals(state.params.theme, true);
     syncDesignControlsToUI();
     handleResize();
